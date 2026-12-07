@@ -89,7 +89,7 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
   </div>
   <div>
     <h2>Table</h2>
-    <div class="scroll"><table id="tbl"><thead><tr><th>Distance in</th><th>RPM</th><th>Window rpm</th><th>Flight s</th><th>Into cell °</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="tbl"><thead><tr><th>Distance in</th><th>RPM</th><th>Window rpm</th><th>Flight s</th><th>Into cell °</th><th>Drop per ball rpm</th><th>Back in band s</th></tr></thead><tbody></tbody></table></div>
   </div>
 </section>
 
@@ -106,8 +106,12 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
       <label>Latency (s)<input type="number" id="mLat" value="0.10" step="0.01" min="0"></label>
     </fieldset>
     <table><tbody id="moveOut"></tbody></table>
+    <h2 style="margin-top:24px">Moving shots at this distance</h2>
+    <p class="note">Every 15 in/s up to the robot's top speed. Toward and away need no lead; sideways is shown moving left (moving right mirrors the lead).</p>
+    <div class="scroll" style="max-height:none"><table id="speedTbl"><thead><tr><th>Speed in/s</th><th>Toward rpm</th><th>Away rpm</th><th>Sideways rpm</th><th>Sideways lead °</th></tr></thead><tbody></tbody></table></div>
+    <p id="robotOut" class="note"></p>
     <h2 style="margin-top:24px">MovingShotTable.java</h2>
-    <p class="note">The same solve for every distance, speed toward or away from the cell (±60 in/s) and sideways speed (0–60 in/s, mirrored for the other side). The robot adds these changes to the standing table, so it still only looks numbers up.</p>
+    <p class="note">The same solve for every distance, speed toward or away from the cell and sideways speed (every 15 in/s up to the robot's top speed; sideways is mirrored for the other side). The robot adds these changes to the standing table, so it still only looks numbers up.</p>
     <div class="row"><button id="copyMove" class="pri">Copy MovingShotTable.java</button><span id="copiedMove" class="note" aria-live="polite"></span></div>
     <pre id="javaMove">Calculating…</pre>
   </div>
@@ -141,7 +145,9 @@ const KQ = HV.U1 / CU - SC;   // the mouth plane is where x - (y - PZ)·tan30 = 
 const FIELDS = [
   ['Shooter', [['angle','Launch angle (°)',65.99,0.1],['exitH','Exit height (in)',14,0.5],['maxEntry','Max angle into the cell (°)',60,1]]],
   ['Rollers', [['fd','Flywheel diameter (mm)',72,1],['rd','Counter roller diameter (mm)',16,1],['fp','Flywheel pulley (T)',50,1],['rp','Roller pulley (T)',35,1],['eff','Exit efficiency',0.85,0.01],['maxRpm','Max usable rpm',5100,100]]],
-  ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01]]],
+  ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01],['magnus','Spin lift strength (0 = off)',1,0.1],['spinDecay','Spin decay (per s)',0.3,0.05]]],
+  ['Flywheel', [['inertia','Spinning inertia (g·cm²)',650,10],['motorFree','Motor free speed (rpm)',6000,100],['stallNm','Motor stall torque (N·m)',0.144,0.005],['volts','Battery (V)',12.5,0.1]]],
+  ['Robot', [['robotLb','Robot weight (lb)',20,0.5],['topSpeed','Top speed (in/s)',73,1],['maxAccel','Max acceleration (in/s²)',100,5]]],
   ['Steady RPM', [['use','Share of each window used (%)',50,5]]],
   ['Table', [['dMin','From (in)',24,1],['dMax','To (in)',110,1],['step','Export step (in)',2,1]]]
 ];
@@ -157,10 +163,17 @@ $('ctl').innerHTML = FIELDS.map(([name, list]) => `<fieldset><legend>${name}</le
   (name === 'Table' ? '<div class="row"><button id="reset">Reset to defaults</button></div>' : '') + '</fieldset>').join('');
 
 // Inputs, kept inside sane ranges so a typo can't freeze or break the page
-const LIMITS = { angle: [5, 85], exitH: [0, 60], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
+const LIMITS = { angle: [5, 85], exitH: [0, 60], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], magnus: [-3, 3], spinDecay: [0, 5], inertia: [10, 100000], motorFree: [100, 20000], stallNm: [0.001, 10], volts: [6, 15], robotLb: [1, 60], topSpeed: [0, 200], maxAccel: [1, 2000], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
 function P() { const p = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => { const v = parseFloat($(id).value) || 0, L = LIMITS[id]; p[id] = L ? Math.min(L[1], Math.max(L[0], v)) : v; })); return p; }
 function rpmPerMps(p) { const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp); return 60 / (2 * Math.PI) / (p.eff * (rf + rr) / 2); }
 const dragK = p => { const r = p.ballD * IN / 2; return 0.5 * 1.2 * p.cd * Math.PI * r * r / Math.max(p.mass / 1000, 1e-6); };
+// SPIN. The flywheel surface moves faster than the counter rollers, so the ball leaves spinning:
+// spin = efficiency x (flywheel surface speed - roller surface speed) / ball diameter. The flywheel
+// is UNDER the ball, so that is backspin (+), and Magnus lift pushes the ball up, square to its path.
+const spinPerSpeed = p => { const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp); return 2 * (rf - rr) / ((rf + rr) * p.ballD * IN); };   // rad/s per m/s of exit speed
+const liftK = p => { const r = p.ballD * IN / 2; return 0.5 * 1.2 * Math.PI * r * r / Math.max(p.mass / 1000, 1e-6) * p.magnus; };
+// lift coefficient from the spin ratio S = r x spin / speed (saturating fit for a smooth ball: 0.27 at S = 0.6)
+const liftC = (p, w, v) => { const S = p.ballD * IN / 2 * w / Math.max(v, 1e-6); return S / (2 * Math.abs(S) + 1); };
 
 // Where a ball crossing the mouth plane ends up: offset across the mouth (lv) and angle off the cell's axis.
 function judge(p, d, x, y, vx, vy) {
@@ -169,16 +182,18 @@ function judge(p, d, x, y, vx, vy) {
   return { lv, ang, short: lv < HV.V0 + m, long: lv > HV.V1 - m, ok: ang <= p.maxEntry && lv >= HV.V0 + m && lv <= HV.V1 - m };
 }
 
-// Fly every speed once (gravity + quadratic drag) and note, for every distance, how it meets the mouth.
+// Fly every speed once (gravity + quadratic drag + spin lift) and note, for every distance, how it meets the mouth.
 function sweep(p, ds) {
   const k = dragK(p), a = p.angle * Math.PI / 180, perM = rpmPerMps(p), nv = Math.min(3000, Math.max(1, Math.floor((p.maxRpm / perM - 0.5) / DV) + 1)), nd = ds.length;
   const S = { nv, v0: 0.5, ok: new Uint8Array(nv * nd), t: new Float32Array(nv * nd).fill(NaN), ang: new Float32Array(nv * nd), lv: new Float32Array(nv * nd), seenShort: new Uint8Array(nd), seenLong: new Uint8Array(nd), seenSteep: new Uint8Array(nd) };
-  const d0 = ds[0], dd = ds.length > 1 ? ds[1] - ds[0] : 1, qMax = ds[nd - 1] - KQ;
+  const d0 = ds[0], dd = ds.length > 1 ? ds[1] - ds[0] : 1, qMax = ds[nd - 1] - KQ, spr = spinPerSpeed(p), kl = liftK(p), dec = p.spinDecay;
   for (let kv = 0; kv < nv; kv++) {
     const v = S.v0 + kv * DV;
-    let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, q = x - (y - HV.PZ) * TN;
+    let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, q = x - (y - HV.PZ) * TN, w = v * spr;
     while (t < 4) {
-      const sp = Math.hypot(ux, uy), nx = x + ux * DT, ny = y + uy * DT, nux = ux - k * sp * ux * DT, nuy = uy - (G + k * sp * uy) * DT, nq = nx - (ny - HV.PZ) * TN;
+      const sp = Math.hypot(ux, uy), cl = kl * liftC(p, w, sp), nx = x + ux * DT, ny = y + uy * DT;
+      const nux = ux - (k * sp * ux + cl * sp * uy) * DT, nuy = uy - (G + k * sp * uy - cl * sp * ux) * DT, nq = nx - (ny - HV.PZ) * TN;
+      w *= 1 - dec * DT;
       if (nq > q) {
         const j0 = Math.max(0, Math.ceil((q + KQ - d0) / dd - 1e-9)), j1 = Math.min(nd - 1, Math.floor((nq + KQ - d0) / dd));
         for (let j = j0; j <= j1; j++) {
@@ -244,10 +259,23 @@ function buildTable(p) {
       const kf = Math.min(r.k1, Math.max(r.k0, (r.v - S.v0) / DV)), ka = Math.floor(kf), kb = Math.min(r.k1, ka + 1), f = kf - ka, at = kk => kk * nd + r.j;
       r.t = S.t[at(ka)] + f * (S.t[at(kb)] - S.t[at(ka)]); r.entry = S.ang[at(ka)] + f * (S.ang[at(kb)] - S.ang[at(ka)]);
       r.miss = (S.lv[at(ka)] + f * (S.lv[at(kb)] - S.lv[at(ka)]) - VC) / IN;   // inches above (+) or below the mouth centre
+      const dr = dropFor(p, r.rpm, r.v, Math.min(r.lo + 20, r.rpm)); r.drop = dr.drop; r.back = dr.back;   // feeding resumes 20 rpm inside the band
     });
     i = e + 1;
   }
   return rows;
+}
+
+// FLYWHEEL SPEED DROP. Each ball takes its kinetic and spin energy out of the spinning parts, plus the
+// slip losses (divided by efficiency). Recovery: the motor at full power (torque falls linearly from
+// stall to free speed, scaled by battery voltage) until the speed is back inside the scoring band.
+function dropFor(p, rpm, v, rpmBack) {
+  const m = p.mass / 1000, r = p.ballD * IN / 2, w = v * spinPerSpeed(p), J = p.inertia * 1e-7;
+  const E = (0.5 * m * v * v + 0.5 * 0.4 * m * r * r * w * w) / Math.max(p.eff, 0.05);
+  const W0 = rpm * Math.PI / 30, W1 = Math.sqrt(Math.max(0, W0 * W0 - 2 * E / J)), after = W1 * 30 / Math.PI;
+  const Wf = p.motorFree * Math.PI / 30 * p.volts / 12, Wt = rpmBack * Math.PI / 30, tau = J * (p.motorFree * Math.PI / 30) / p.stallNm;
+  const back = after >= rpmBack ? 0 : Wt >= Wf ? Infinity : tau * Math.log((Wf - W1) / (Wf - Wt));
+  return { drop: rpm - after, after, back };
 }
 
 function lookup(rows, d, key) {
@@ -262,13 +290,15 @@ let rows = [], p = P();
 // Path of one shot in meters, cut off once it is well inside the cell, hits the floor, or passes the HIVE.
 function path(v, d) {
   const k = dragK(p), a = p.angle * Math.PI / 180, out = [], xEnd = (d * IN) + SC + 0.8;
-  let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, inside = false;
+  let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, inside = false, w = v * spinPerSpeed(p);
+  const kl = liftK(p);
   while (t < 4 && y >= 0 && x <= xEnd && ux > 1e-3) {
     out.push([x, y]);
     const lu = (d * IN + SC - x) * CU + (y - HV.PZ) * SU, lv = -(d * IN + SC - x) * SU + (y - HV.PZ) * CU;
     if (lu < HV.U1 && lv > HV.V0 && lv < HV.V1) inside = true;
     if (inside && lu < (HV.U0 + HV.U1) / 2) break;
-    const sp = Math.hypot(ux, uy); x += ux * DT; y += uy * DT; ux -= k * sp * ux * DT; uy -= (G + k * sp * uy) * DT; t += DT;
+    const sp = Math.hypot(ux, uy), cl = kl * liftC(p, w, sp); x += ux * DT; y += uy * DT;
+    const nux = ux - (k * sp * ux + cl * sp * uy) * DT; uy -= (G + k * sp * uy - cl * sp * ux) * DT; ux = nux; w *= 1 - p.spinDecay * DT; t += DT;
   }
   return out;
 }
@@ -361,13 +391,18 @@ function drawTop() {
 // launch velocity PLUS the robot's velocity, and drag acts on that real speed. Frame for one shot:
 // x = from the release point toward the cell, y = to the left, z = up.
 const HALF_W = 10 * IN;                                  // the mouth is 20 in wide
-const MOVE_D = [], MOVE_VR = [-60, -45, -30, -15, 0, 15, 30, 45, 60], MOVE_VT = [0, 15, 30, 45, 60];   // in, in/s
+// speed grid for the moving table: every 15 in/s up to the robot's top speed (at most 90)
+const moveGrid = p => { const top = Math.min(90, Math.max(15, Math.ceil(p.topSpeed / 15) * 15)), vt = []; for (let v = 0; v <= top; v += 15) vt.push(v); return { vr: vt.slice(1).reverse().map(v => -v).concat(vt), vt }; };
 function fly3(p, s, psi, vr, vt, d) {
   const k = dragK(p), a = p.angle * Math.PI / 180, ca = Math.cos(a), Q = d - KQ;
   let x = 0, y = 0, z = p.exitH * IN, ux = s * ca * Math.cos(psi) + vr, uy = s * ca * Math.sin(psi) + vt, uz = s * Math.sin(a), t = 0, q = x - (z - HV.PZ) * TN;
+  // backspin about the turret's sideways axis: unit spin axis (sin psi, -cos psi, 0); lift along (axis x velocity)
+  const kl = liftK(p), sx = Math.sin(psi), cx = Math.cos(psi); let w = s * spinPerSpeed(p);
   while (t < 4 && z >= 0) {
-    const sp = Math.sqrt(ux * ux + uy * uy + uz * uz), nx = x + ux * DT, ny = y + uy * DT, nz = z + uz * DT;
-    const nux = ux - k * sp * ux * DT, nuy = uy - k * sp * uy * DT, nuz = uz - (G + k * sp * uz) * DT, nq = nx - (nz - HV.PZ) * TN;
+    const sp = Math.sqrt(ux * ux + uy * uy + uz * uz), cl = kl * liftC(p, w, sp), nx = x + ux * DT, ny = y + uy * DT, nz = z + uz * DT;
+    const lx = -cx * uz, ly = -sx * uz, lz = sx * uy + cx * ux;
+    const nux = ux - (k * sp * ux - cl * sp * lx) * DT, nuy = uy - (k * sp * uy - cl * sp * ly) * DT, nuz = uz - (G + k * sp * uz - cl * sp * lz) * DT, nq = nx - (nz - HV.PZ) * TN;
+    w *= 1 - p.spinDecay * DT;
     if (nq > q && q < Q && nq >= Q) { const f = (Q - q) / (nq - q);
       return { x: x + f * (nx - x), y: y + f * (ny - y), z: z + f * (nz - z), vx: ux + f * (nux - ux), vy: uy + f * (nuy - uy), vz: uz + f * (nuz - uz), t: t + f * DT }; }
     x = nx; y = ny; z = nz; ux = nux; uy = nuy; uz = nuz; q = nq; t += DT;
@@ -412,9 +447,9 @@ function buildMoving(p, rows) {
   const perM = rpmPerMps(p), share = Math.min(100, Math.max(0, p.use)) / 200, best = bestRun();
   if (!best.length) return null;
   const d0 = best[0].d, d1 = best[best.length - 1].d, ds = []; for (let d = d0; d < d1; d += 6) ds.push(d); ds.push(d1);
-  const cells = [];
+  const cells = [], grid = moveGrid(p);
   for (const d of ds) { const r = rows.find(q => q.d === d);
-    for (const vr of MOVE_VR) for (const vt of MOVE_VT) {
+    for (const vr of grid.vr) for (const vt of grid.vt) {
       const m = r && solveMove(p, d * IN, vr * IN, vt * IN, VC + r.miss * IN);
       if (!m) { cells.push(null); continue; }
       const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, rpm = Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM));
@@ -422,7 +457,21 @@ function buildMoving(p, rows) {
       const still = vr === 0 && vt === 0;
       cells.push({ d, vr, vt, rpm, lo: m.lo * perM, hi: m.hi * perM, lead: m.psi * 180 / Math.PI, t: m.t, dRpm: still ? 0 : rpm - r.rpm, dLo: still ? 0 : m.lo * perM - r.lo, dHi: still ? 0 : m.hi * perM - r.hi });
     } }
-  return { ds, cells };
+  return { ds, cells, vr: grid.vr, vt: grid.vt };
+}
+
+// Moving shots at the slider's distance, for each speed, plus what the robot's weight changes.
+function drawSpeeds() {
+  const d = +$('dist').value, r = rows.find(q => q.d === d), perM = rpmPerMps(p), grid = moveGrid(p), share = Math.min(100, Math.max(0, p.use)) / 200;
+  if (!r || r.problem) { $('speedTbl').tBodies[0].innerHTML = '<tr><td class="bad" colspan="5">No standing shot from here.</td></tr>'; $('robotOut').textContent = ''; return; }
+  const one = (vr, vt) => { const m = solveMove(p, d * IN, vr * IN, vt * IN, VC + r.miss * IN); if (!m) return null;
+    const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM; return { rpm: Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM)), lead: m.psi * 180 / Math.PI }; };
+  $('speedTbl').tBodies[0].innerHTML = grid.vt.map(v => { const a = one(v, 0), b = one(-v, 0), c = one(0, v);
+    return `<tr><td>${v}</td><td>${a ? f1(a.rpm) : 'no shot'}</td><td>${b ? f1(b.rpm) : 'no shot'}</td><td>${c ? f1(c.rpm) : 'no shot'}</td><td>${c ? f1(c.lead, 1) : '–'}</td></tr>`; }).join('');
+  // Weight: the ball keeps the robot's velocity whatever the robot weighs. It only changes the recoil,
+  // and how fast the robot can change speed during the delay between "fire" and the ball leaving.
+  const M = p.robotLb * 0.45359, recoil = (p.mass / 1000) * r.v * Math.cos(p.angle * Math.PI / 180) / M / IN, lat = +$('mLat').value || 0;
+  $('robotOut').textContent = `A ${f1(p.robotLb, 1)} lb robot: each shot pushes it back ${f1(recoil, 2)} in/s (too small to matter). At up to ${f1(p.maxAccel)} in/s² it can change speed by ${f1(p.maxAccel * lat, 1)} in/s during the ${f1(lat, 2)} s shooting delay, so the robot predicts the speed it will have when the ball leaves, not just its speed now. Top speed ${f1(p.topSpeed)} in/s${p.topSpeed > 90 ? ': the moving table stops at 90 in/s' : ''}.`;
 }
 
 function bestRun() {
@@ -452,7 +501,8 @@ function javaMoving(M) {
  * ShotTable. Don't edit by hand.
  *
  * Shoot on the move, solved exactly offline: a 3D flight in which the ball leaves with the launch
- * velocity plus the robot's velocity, with drag on that real speed. For each grid point it holds
+ * velocity plus the robot's velocity, with drag and spin lift on that real speed. Speeds every
+ * 15 in/s up to ${Math.max(...M.vr)} in/s (robot top speed ${p.topSpeed} in/s). For each grid point it holds
  * what to ADD to the standing shot (ShotTable) and the turret lead.
  *
  * Index of a grid point: (distance * RADIAL_IN_PER_SEC.length + radial) * SIDEWAYS_IN_PER_SEC.length + sideways.
@@ -469,11 +519,11 @@ public final class MovingShotTable {
     };
 
     /** Turret pivot speed toward the cell (negative = backing away), inches per second. */
-    public static final double[] RADIAL_IN_PER_SEC = {${fmt(MOVE_VR, 0)}
+    public static final double[] RADIAL_IN_PER_SEC = {${fmt(M.vr, 0)}
     };
 
     /** Turret pivot speed sideways, inches per second. Left only: mirror the lead for the right. */
-    public static final double[] SIDEWAYS_IN_PER_SEC = {${fmt(MOVE_VT, 0)}
+    public static final double[] SIDEWAYS_IN_PER_SEC = {${fmt(M.vt, 0)}
     };
 
     /** Add to ShotTable.RPM. */
@@ -514,6 +564,9 @@ function javaFile() {
  *         flywheel ${p.fd} mm + ${p.rd} mm rollers (${p.fp}T/${p.rp}T), efficiency ${p.eff.toFixed(2)},
  *         ball ${p.ballD.toFixed(2)} in / ${p.mass} g, drag coefficient ${p.cd.toFixed(2)}, max usable ${p.maxRpm} rpm,
  *         ${p.use.toFixed(0)}% of each scoring window used to keep the RPM steady.
+ * Spin: flywheel under the ball (backspin), Magnus lift x${p.magnus.toFixed(2)}, spin decay ${p.spinDecay.toFixed(2)} per second.
+ * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
+ * (calibrate from test shots) and ball mass are assumptions.
  */
 public final class ShotTable {
 
@@ -572,13 +625,13 @@ function update() {
     const span = k => Math.max(...best.map(r => r[k])) - Math.min(...best.map(r => r[k]));
     $('spread').textContent = `Over the table: the robot's RPM moves ${f1(span('rpm'))} rpm in total (${f1(Math.min(...best.map(r => r.rpm)))}–${f1(Math.max(...best.map(r => r.rpm)))}). Aiming for the middle of every window would move it ${f1(span('mid'))} rpm.`;
   } else $('spread').textContent = '';
-  $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="4">${r.problem}</td></tr>`
-    : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td></tr>`).join('');
+  $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="6">${r.problem}</td></tr>`
+    : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td><td>${f1(r.drop)}</td><td>${r.back === 0 ? 'stays in' : Number.isFinite(r.back) ? f1(r.back, 2) : 'never'}</td></tr>`).join('');
   $('java').textContent = javaFile(); $('angTbl').hidden = true;
   // the moving grid takes about half a second: do it after this frame is drawn, and only the latest request
   const job = ++moveJob; $('javaMove').textContent = 'Calculating…';
   setTimeout(() => { if (job === moveJob) $('javaMove').textContent = javaMoving(buildMoving(p, rows)); }, 30);
-  drawSide(); drawCurve(); drawTop(); drawCal();
+  drawSide(); drawCurve(); drawTop(); drawCal(); drawSpeeds();
   const sv = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => sv[id] = $(id).value)); store.set('shotcalc5', sv);
 }
 
@@ -586,7 +639,7 @@ let queued = false, moveJob = 0;
 const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } };
 document.addEventListener('input', e => {
   if (e.target.dataset.k) { cal[+e.target.dataset.i][e.target.dataset.k] = parseFloat(e.target.value) || 0; store.set('shotcalc3-cal', cal); drawCal(); return; }
-  if (['mSpeed', 'mDir', 'mLat'].includes(e.target.id)) { drawTop(); return; }
+  if (['mSpeed', 'mDir', 'mLat'].includes(e.target.id)) { drawTop(); drawSpeeds(); return; }
   later();
 });
 document.addEventListener('click', e => {

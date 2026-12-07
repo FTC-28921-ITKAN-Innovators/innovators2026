@@ -19,8 +19,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  * SHOOT ON THE MOVE ({@link MovingShotTable}): solved exactly offline, as a 3D flight in which the
  * ball leaves with the launch velocity plus the robot's velocity. The robot's velocity is split
  * into "toward the cell" and "sideways"; the table gives the RPM change, the change to the
- * scoring band and the turret lead for that motion. The release point is predicted LATENCY_SEC
- * ahead, for the delay between "fire" and the ball leaving.
+ * scoring band and the turret lead for that motion. The release point and the robot's speed at
+ * release are predicted LATENCY_SEC ahead (with the measured acceleration), for the delay between
+ * "fire" and the ball leaving: the ball keeps the speed the robot has THEN, not now.
  */
 public class ShotCalculator {
 
@@ -29,6 +30,26 @@ public class ShotCalculator {
     public static double LATENCY_SEC = 0.10;
     /** Smoothing for the velocity estimate: 0..1, higher = follows faster but noisier. */
     public static double VELOCITY_SMOOTHING = 0.3;
+    /** Use the measured acceleration to predict the speed at release. */
+    public static boolean USE_ACCELERATION = true;
+    /** Smoothing for the acceleration estimate (noisier than velocity, so smoother). */
+    public static double ACCEL_SMOOTHING = 0.2;
+    /**
+     * The robot can't change speed faster than this (inches per second squared); anything bigger
+     * is sensor noise. ~100 for this 20 lb robot (Pedro's measured decelerations are 85-105).
+     */
+    public static double MAX_ACCEL_IN_PER_SEC2 = 100.0;
+    /** Accelerations smaller than this are treated as zero (pose noise at a standstill), in/s^2. */
+    public static double ACCEL_DEADBAND_IN_PER_SEC2 = 20.0;
+    /** Robot top speed, in/s. Acceleration never predicts a speed above this. */
+    public static double TOP_SPEED_IN_PER_SEC = 73.0;
+    /**
+     * A pose jump faster than this many times the top speed is a relocalization or a sensor glitch,
+     * not real motion: the speed estimate starts over.
+     */
+    public static double JUMP_SPEED_FACTOR = 2.0;
+    /** After the speed estimate starts over (first loop, loop stall, pose jump), wait this many loops before shooting. */
+    public static int SETTLE_LOOPS = 5;
     /**
      * The robot counts as moving above MOVING_SPEED and as standing again below STILL_SPEED
      * (inches per second), so pose noise at a standstill doesn't toggle it.
@@ -92,11 +113,28 @@ public class ShotCalculator {
     private final ElapsedTime velocityTimer = new ElapsedTime();
     private double lastX = Double.NaN, lastY = Double.NaN;
     private double vx = 0.0, vy = 0.0;
+    private double ax = 0.0, ay = 0.0;
     private boolean wasValid = false;
     private boolean wasMoving = false;
     // Start from a mid-range speed so the flywheel spins up even before the first good shot
     private double lastGoodRpm = ShotTable.RPM[ShotTable.RPM.length / 2];
     private final double[] moving = new double[4];
+    private final double[] predicted = new double[4];
+    private int settling = SETTLE_LOOPS;
+
+    // A badly pasted table would otherwise throw mid-match, and only while moving. Fail at init instead.
+    static {
+        int rows = ShotTable.DISTANCE_IN.length;
+        for (double[] c : new double[][]{ShotTable.RPM, ShotTable.RPM_MIN, ShotTable.RPM_MAX, ShotTable.TIME_OF_FLIGHT_SEC}) {
+            if (c.length != rows) throw new IllegalStateException("ShotTable.java is broken: paste it again from the web app");
+        }
+        int cells = MovingShotTable.DISTANCE_IN.length * MovingShotTable.RADIAL_IN_PER_SEC.length
+                * MovingShotTable.SIDEWAYS_IN_PER_SEC.length;
+        for (double[] c : new double[][]{MovingShotTable.RPM_CHANGE, MovingShotTable.RPM_MIN_CHANGE,
+                MovingShotTable.RPM_MAX_CHANGE, MovingShotTable.LEAD_DEG}) {
+            if (c.length != cells) throw new IllegalStateException("MovingShotTable.java is broken: paste it again from the web app");
+        }
+    }
 
     /**
      * Call every loop.
@@ -106,14 +144,28 @@ public class ShotCalculator {
     public Solution solve(Pose robot, Pose goal) {
         Pose pivot = Turret.pivotPose(robot);
         updateVelocity(pivot.x(), pivot.y());
-        double speed = Math.hypot(vx, vy);
+        // Speed when the ball leaves, LATENCY_SEC from now (the ball keeps THAT speed)
+        boolean useAccel = USE_ACCELERATION && Math.hypot(ax, ay) > ACCEL_DEADBAND_IN_PER_SEC2;
+        double accX = useAccel ? ax : 0.0, accY = useAccel ? ay : 0.0;
+        predict(vx, vy, accX, accY, predicted);
+        double rvx = predicted[0], rvy = predicted[1];
+        double speedNow = Math.hypot(vx, vy), speed = Math.hypot(rvx, rvy);
+        double speedCap = Math.max(speedNow, TOP_SPEED_IN_PER_SEC);
+        if (speed > speedCap) {   // acceleration can't push past the robot's top speed
+            rvx *= speedCap / speed;
+            rvy *= speedCap / speed;
+        }
+        // Moving as soon as either the speed now or the speed at release is above the limit, so a
+        // robot that is just starting to drive already gets its lead. Near zero speed the moving
+        // table equals the standing table, so switching back and forth there changes nothing.
         boolean isMoving = SHOOT_ON_THE_MOVE
-                && speed > (wasMoving ? STILL_SPEED_IN_PER_SEC : MOVING_SPEED_IN_PER_SEC);
+                && Math.max(speedNow, speed) > (wasMoving ? STILL_SPEED_IN_PER_SEC : MOVING_SPEED_IN_PER_SEC);
         wasMoving = isMoving;
-        double mvx = isMoving ? vx : 0.0, mvy = isMoving ? vy : 0.0;
+        double mvx = isMoving ? rvx : 0.0, mvy = isMoving ? rvy : 0.0;
 
         // Where the ball will actually leave from, after the shooting delay
-        double px = pivot.x() + mvx * LATENCY_SEC, py = pivot.y() + mvy * LATENCY_SEC;
+        double px = pivot.x() + (isMoving ? predicted[2] : 0.0);
+        double py = pivot.y() + (isMoving ? predicted[3] : 0.0);
         double dx = goal.x() - px, dy = goal.y() - py, distance = Math.hypot(dx, dy);
         double bearing = Math.atan2(dy, dx);
         // Split the motion into "toward the cell" and "sideways to the left"
@@ -126,6 +178,8 @@ public class ShotCalculator {
         double nearLimit = DIST[0] + (wasValid ? 0.0 : NEAR_MARGIN_IN);
         if (Double.isNaN(distance)) {
             problem = "no robot position";
+        } else if (settling > 0) {
+            problem = "measuring robot speed";
         } else if (distance < nearLimit) {
             problem = "too close to the HIVE";
         } else if (distance > DIST[DIST.length - 1] + farMargin) {
@@ -217,6 +271,36 @@ public class ShotCalculator {
         return true;
     }
 
+    /**
+     * Velocity LATENCY_SEC from now (out[0], out[1]) and the distance moved until then (out[2], out[3]).
+     * The acceleration is split into a part along the direction of travel (speeding up or braking)
+     * and a part across it (turning). Braking stops at zero speed: the robot stops, it never backs up.
+     */
+    static void predict(double vx, double vy, double ax, double ay, double[] out) {
+        double t = LATENCY_SEC, s = Math.hypot(vx, vy);
+        if (s < 1e-6) {   // standing: no direction of travel yet
+            out[0] = ax * t;
+            out[1] = ay * t;
+            out[2] = 0.5 * ax * t * t;
+            out[3] = 0.5 * ay * t * t;
+            return;
+        }
+        double ux = vx / s, uy = vy / s, along = ax * ux + ay * uy;
+        double qx = ax - along * ux, qy = ay - along * uy;   // the turning part
+        double tAlong = t, sNext = s + along * t;
+        if (sNext < 0.0) {   // stops before the ball leaves
+            sNext = 0.0;
+            tAlong = s / -along;
+        }
+        double travel = s * tAlong + 0.5 * along * tAlong * tAlong;
+        out[0] = ux * sNext + qx * t;
+        out[1] = uy * sNext + qy * t;
+        out[2] = ux * travel + 0.5 * qx * t * t;
+        out[3] = uy * travel + 0.5 * qy * t * t;
+    }
+
+    private static double clip(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
+
     /** Index of the grid cell holding x: grid[i] <= x <= grid[i + 1] (x already inside the grid). */
     private static int bracket(double[] grid, double x) {
         int i = 0;
@@ -225,16 +309,30 @@ public class ShotCalculator {
     }
 
     private void updateVelocity(double x, double y) {
-        if (Double.isNaN(x) || Double.isNaN(y)) return;   // localizer glitch: keep the old estimate
+        if (!Double.isFinite(x) || !Double.isFinite(y)) return;   // localizer glitch: keep the old estimate
         double dt = velocityTimer.seconds();
         velocityTimer.reset();
-        if (!Double.isNaN(lastX) && dt > 1e-4 && dt < 0.5) {
-            double a = VELOCITY_SMOOTHING;
-            vx += a * ((x - lastX) / dt - vx);
-            vy += a * ((y - lastY) / dt - vy);
-        } else {
+        boolean ok = !Double.isNaN(lastX) && dt > 1e-4 && dt < 0.5;
+        if (ok) {
+            double rawVx = (x - lastX) / dt, rawVy = (y - lastY) / dt;
+            ok = Math.hypot(rawVx, rawVy) < JUMP_SPEED_FACTOR * TOP_SPEED_IN_PER_SEC;   // else: pose jumped
+            if (ok) {
+                double a = VELOCITY_SMOOTHING, oldVx = vx, oldVy = vy;
+                vx += a * (rawVx - vx);
+                vy += a * (rawVy - vy);
+                double max = MAX_ACCEL_IN_PER_SEC2, b = ACCEL_SMOOTHING;
+                ax += b * (clip((vx - oldVx) / dt, max) - ax);
+                ay += b * (clip((vy - oldVy) / dt, max) - ay);
+            }
+        }
+        if (!ok || !Double.isFinite(vx + vy + ax + ay)) {   // start over, and don't shoot until it settles
             vx = 0.0;
             vy = 0.0;
+            ax = 0.0;
+            ay = 0.0;
+            settling = SETTLE_LOOPS;
+        } else if (settling > 0) {
+            settling--;
         }
         lastX = x;
         lastY = y;

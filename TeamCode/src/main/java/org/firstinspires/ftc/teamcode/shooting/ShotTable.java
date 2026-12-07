@@ -5,13 +5,13 @@ package org.firstinspires.ftc.teamcode.shooting;
  * Don't edit the numbers by hand: change the inputs in the web app, then paste the new file.
  *
  * Target: the raised HIVE cell's mouth (BIOBUZZ field CAD), facing the robot.
- * Launch angle ASSUMED: CAD shows a line at 24.01 deg from horizontal. If that line runs through
- * the flywheel and counter roller axles, the ball leaves at right angles to it: 65.99 deg.
  * Inputs: launch 66.0 deg, exit height 14.0 in, max 60 deg into the cell,
  *         flywheel 72 mm + 16 mm rollers (50T/35T), efficiency 0.85,
  *         ball 2.80 in / 25 g, drag coefficient 0.47, max usable 5100 rpm,
  *         50% of each scoring window used to keep the RPM steady.
- * PLACEHOLDERS: exit height, efficiency (calibrate from test shots) and ball mass.
+ * Spin: flywheel under the ball (backspin), Magnus lift x1.00, spin decay 0.30 per second.
+ * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
+ * (calibrate from test shots) and ball mass are assumptions.
  */
 public final class ShotTable {
 
@@ -22,41 +22,46 @@ public final class ShotTable {
      * (sorted, smallest first).
      */
     public static final double[] DISTANCE_IN = {
-            32, 34, 36, 38, 40, 42, 44, 46, 48, 50,
-            52, 54, 56, 58, 60, 62, 64, 66, 68, 70,
-            72, 74, 76, 78, 80, 82, 84, 86, 88, 90,
-            92, 94, 96, 98, 100, 102, 104, 106, 108, 110
+            31, 33, 35, 37, 39, 41, 43, 45, 47, 49,
+            51, 53, 55, 57, 59, 61, 63, 65, 67, 69,
+            71, 73, 75, 77, 79, 81, 83, 85, 87, 89,
+            91, 93, 95, 97, 99, 101, 103, 105, 107, 109,
+            110
     };
 
     /** Flywheel speed for that distance. */
     public static final double[] RPM = {
-            2610, 2610, 2610, 2610, 2610, 2613, 2620, 2630, 2646, 2666,
-            2686, 2707, 2728, 2750, 2774, 2797, 2822, 2847, 2872, 2897,
-            2922, 2947, 2972, 2997, 3022, 3046, 3071, 3096, 3121, 3146,
-            3171, 3196, 3221, 3246, 3270, 3295, 3320, 3345, 3370, 3394
+            2577, 2577, 2577, 2577, 2577, 2582, 2593, 2608, 2628, 2648,
+            2669, 2691, 2716, 2742, 2769, 2796, 2823, 2851, 2878, 2906,
+            2933, 2961, 2988, 3016, 3043, 3071, 3098, 3126, 3153, 3181,
+            3209, 3236, 3264, 3291, 3319, 3346, 3374, 3401, 3429, 3456,
+            3470
     };
 
     /** Slowest flywheel speed that still scores from that distance (ball clears the lower lip). */
     public static final double[] RPM_MIN = {
-            2492, 2436, 2407, 2398, 2398, 2407, 2417, 2436, 2454, 2483,
-            2502, 2530, 2559, 2587, 2606, 2635, 2672, 2701, 2729, 2758,
-            2786, 2815, 2843, 2881, 2909, 2938, 2966, 2995, 3023, 3061,
-            3089, 3118, 3146, 3175, 3203, 3241, 3269, 3298, 3326, 3355
+            2464, 2407, 2379, 2379, 2379, 2388, 2398, 2417, 2445, 2464,
+            2492, 2521, 2549, 2578, 2606, 2635, 2672, 2701, 2729, 2767,
+            2796, 2824, 2862, 2890, 2928, 2957, 2985, 3023, 3051, 3089,
+            3118, 3156, 3184, 3222, 3250, 3279, 3317, 3345, 3383, 3411,
+            3430
     };
 
     /** Fastest flywheel speed that still scores from that distance (ball clears the upper lip). */
     public static final double[] RPM_MAX = {
-            2690, 2709, 2690, 2681, 2681, 2681, 2690, 2700, 2709, 2728,
-            2747, 2766, 2785, 2804, 2832, 2851, 2880, 2908, 2927, 2956,
-            2984, 3013, 3041, 3069, 3088, 3117, 3145, 3174, 3202, 3230,
-            3259, 3287, 3316, 3344, 3373, 3401, 3429, 3458, 3486, 3515
+            2624, 2671, 2652, 2643, 2643, 2652, 2662, 2671, 2690, 2709,
+            2728, 2747, 2776, 2804, 2823, 2851, 2880, 2908, 2937, 2965,
+            2994, 3022, 3050, 3079, 3107, 3145, 3174, 3202, 3230, 3268,
+            3297, 3325, 3354, 3391, 3420, 3448, 3486, 3515, 3543, 3581,
+            3590
     };
 
     /** How long the ball takes to reach the cell mouth, seconds (for shoot on the move). */
     public static final double[] TIME_OF_FLIGHT_SEC = {
-            0.373, 0.407, 0.437, 0.464, 0.490, 0.514, 0.537, 0.558, 0.580, 0.600,
-            0.620, 0.640, 0.658, 0.676, 0.694, 0.712, 0.729, 0.745, 0.761, 0.777,
-            0.793, 0.808, 0.823, 0.838, 0.853, 0.867, 0.881, 0.895, 0.909, 0.922,
-            0.935, 0.949, 0.962, 0.975, 0.987, 1.000, 1.012, 1.025, 1.037, 1.049
+            0.381, 0.417, 0.449, 0.478, 0.505, 0.530, 0.554, 0.578, 0.600, 0.622,
+            0.643, 0.664, 0.684, 0.704, 0.723, 0.742, 0.760, 0.779, 0.796, 0.814,
+            0.831, 0.847, 0.864, 0.880, 0.896, 0.912, 0.928, 0.943, 0.958, 0.974,
+            0.988, 1.003, 1.018, 1.032, 1.047, 1.061, 1.075, 1.089, 1.103, 1.116,
+            1.123
     };
 }

@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+Notes for AI agents working on this repo. The [README](README.md) is the full manual: controls, tuning checklist, layout.
+
+## Project
+
+FTC team 28921 ITKAN Innovators, 2026–27 season (BIOBUZZ). Robot code on Pedro Pathing 3.0.2 and FTC SDK 12. Team repo: `FTC-28921-ITKAN-Innovators/innovators2026` (private), branch `master`, upstream `Pedro-Pathing/Quickstart`.
+
+The robot has:
+- a mecanum drive (SWYFT Drive V2, 110 mm wheels) with a Pinpoint and SWYFT odometry pods;
+- a turret with 360° of travel that always tracks its own alliance's goal;
+- a 72 mm flywheel UNDER the ball, three 16 mm counter rollers on top, belted 50T : 35T, 1:1 from a 6000 rpm motor, fixed launch angle;
+- an intake, a blocker and a "flower" mechanism.
+
+The robot weighs about 20 lb.
+
+## Build and test
+
+```
+JAVA_HOME="C:\Program Files\Android\Android Studio\jbr" ./gradlew.bat :TeamCode:compileDebugJavaWithJavac
+```
+
+There are no unit tests in the repo. Shot code is checked with small desktop `main()` programs compiled against `TeamCode/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes`, the Pedro core jar and the RobotCore `classes.jar` from the Gradle cache.
+
+## Shooting: how it fits together
+
+- **No physics runs on the robot.** `shooting/ShotCalculator.java` only interpolates lookup tables. Keep it that way: the team wants the Control Hub to run lookups, not calculations.
+- **The tables are generated** by the web app `tools/shot-calculator/index.html` (single file, no build step, system fonts only).
+  - `shooting/ShotTable.java`: standing shots by distance. RPM, the scoring band (`RPM_MIN`/`RPM_MAX`) and time of flight.
+  - `shooting/MovingShotTable.java`: shoot on the move. RPM and band changes plus the turret lead, by distance × radial speed × sideways speed.
+  - Never hand-edit the numbers. Change the web app's inputs or physics, regenerate, and paste both files.
+  - The web app's physics and the Java lookup must stay consistent: the grid layout and index formula are documented in `MovingShotTable.java`.
+- **The physics, all in the web app:**
+  - gravity, quadratic drag, and spin with Magnus lift (backspin, because the flywheel is under the ball);
+  - the real BIOBUZZ HIVE geometry from the field CAD, with the target being the raised cell's tilted mouth;
+  - ball-radius clearance to the lips and side walls, and a maximum angle into the cell;
+  - shoot on the move as full 3D flights with the robot's velocity added to the ball;
+  - the flywheel speed drop per ball and the recovery estimate.
+
+  Not modelled: bounces, wheel growth, battery sag. The README table "What the physics includes" lists all of this; keep it accurate.
+- **Feeding** (`teleop/BaseTeleOp.java`, `subsystems/Flywheel.java`): the robot only feeds when the flywheel's *actual* speed is inside the scoring band, and the shot is valid, and the turret is on target. It holds when the speed leaves the band. It never shoots closer than the table's first distance. The driver's D-pad RPM offset shifts the band.
+- **Shoot on the move on the robot:** turret-pivot velocity and acceleration are estimated from pose differences. The release point and release velocity are predicted `LATENCY_SEC` ahead, split into radial and sideways components, then looked up in `MovingShotTable`.
+
+## Still placeholders or assumptions
+
+Say so whenever results depend on these:
+- **Launch angle 66°** is assumed: CAD shows a line at 24.01° from horizontal, read as the line through the wheel axles (90 − 24). Not confirmed.
+- **Exit height** 14 in, **efficiency** 0.85 (calibrate from test shots), **ball mass** 25 g, **spinning inertia** 650 g·cm², **motor stall torque** 0.144 N·m.
+- `FieldConstants` goals are still last season's corners. They should be the middle of the raised cell's mouth seen from above, and the raised cell switches ends each time the HIVE tips.
+- Pinpoint pod offsets and the Pedro Foresight constants are untuned example values.
+- The cell mouth is treated as facing the robot. Off the HIVE beam's axis, the real opening is narrower.
+
+## Working rules for this repo
+
+- Never commit `.env*`, keys, tokens or credentials. Review the staged diff and scan for secrets before every commit.
+- Push or deploy only when the team asks.
+- Turret: always track the own-alliance goal, wrap immediately. Don't add a "hold" mode until the team has tested the current one.
+- Docs are written in plain English for students: short sentences, concrete numbers, no jargon without a gloss.
