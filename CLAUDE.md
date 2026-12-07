@@ -38,6 +38,7 @@ There are no unit tests in the repo. Shot code is checked with small desktop `ma
   - the flywheel speed drop per ball and the recovery estimate.
 
   Not modelled: bounces, wheel growth, battery sag. The README table "What the physics includes" lists all of this; keep it accurate.
+- **Flywheel speed control** (`subsystems/Flywheel.java`): a hybrid controller in robot code, not the hub's PIDF. Full power more than `BANG_BELOW_RPM` (400) under the target; feedforward (kS + kV·target, divided by battery volts) plus PI near it; motor off more than `COAST_ABOVE_RPM` over it. The control law is the hardware-free `Flywheel.Hybrid` class, checked on a laptop with a DC motor model. Its gains are untuned placeholders. `CONTROL = HUB_PIDF` is the fallback.
 - **Feeding** (`teleop/BaseTeleOp.java`, `subsystems/Flywheel.java`): the robot only feeds when the flywheel's *actual* speed is inside the scoring band, and the shot is valid, and the turret is on target. It holds when the speed leaves the band. It never shoots closer than the table's first distance. The driver's D-pad RPM offset shifts the band.
 - **Shoot on the move on the robot:** turret-pivot velocity and acceleration are estimated from pose differences. The release point and release velocity are predicted `LATENCY_SEC` ahead, split into radial and sideways components, then looked up in `MovingShotTable`.
 

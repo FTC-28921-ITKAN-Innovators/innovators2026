@@ -289,15 +289,15 @@ public abstract class BaseTeleOp extends OpMode {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
         if (flywheel.encoderFault()) {
-            telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM, check its cable (A to retry)");
+            telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM or backwards, check its cable and wiring (A to retry)");
         }
         telemetry.addData("Drive", "%s, auto-hold %s",
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addLine();
-        telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM%s",
+        telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM  power %.0f%%%s",
                 flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
-                flywheel.targetRpm(), flywheel.currentRpm(),
+                flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
                 shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "");
         telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
                 turret.angle(), turret.targetAngle(), turret.trim(),

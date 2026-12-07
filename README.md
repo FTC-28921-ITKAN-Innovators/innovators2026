@@ -70,6 +70,28 @@ The driver and the operator both change the same aim adjustment, which shows on 
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
   - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret forward and hold the right stick button for 1 s.
 
+### How the flywheel holds its speed
+
+The flywheel uses a **hybrid** controller (`subsystems/Flywheel.java`), worked out in the robot code every loop. It takes the good parts of bang-bang and PIDF:
+
+| Wheel speed | Motor power |
+| --- | --- |
+| More than 400 rpm under the target (`BANG_BELOW_RPM`) | **Full power**, like bang-bang: the fastest way up, from a stop or after a shot |
+| Near the target | **Feedforward + PI**: the volts it takes to hold that speed (`KS_VOLTS` + `KV_VOLTS_PER_RPM` × target), plus a correction for the error, divided by the battery voltage |
+| More than 100 rpm over the target (`COAST_ABOVE_RPM`) | **Off**: the wheel coasts down |
+
+- **Why not plain bang-bang?** The speed would swing up and down by 300–400 rpm. The feed band is only about 170–290 rpm wide, so the robot would keep stopping its feed.
+- **Why not the hub's PIDF?** It doesn't adjust for the battery voltage, so the wheel recovers more slowly as the battery runs down.
+- **Why does full power stop 400 rpm short?** At full power the wheel gains 100–200 rpm per loop, and the speed reading lags a loop. Stopping closer than 400 rpm overshoots out of the top of the band.
+
+In a desktop simulation with the placeholder flywheel inertia, it:
+- gets into the band from a stop in 0.2 s;
+- holds within about 20 rpm;
+- is back in the band 0.07 s after a ball;
+- does the same on a 12.0 V and a 13.0 V battery.
+
+All the numbers are placeholders until tuned on the robot (see the [Tuning checklist](#tuning-checklist)). Set `CONTROL = HUB_PIDF` to go back to the hub's own PIDF. TeleOp telemetry shows the motor power as a percentage.
+
 ### How shots are worked out
 
 Shots come from a **physics model of the shooter**, so there's no distance table to tune by hand.
@@ -110,7 +132,7 @@ To change the shooter or recalibrate:
 | **Spin and Magnus lift** | Yes | The flywheel surface moves about 3× faster than the counter rollers, so the ball leaves with about 900 rpm of **backspin** (flywheel under the ball). Lift is square to the ball's path and slowly fades (*Spin decay*). On this steep 66° shot it pushes the ball back while it rises, so far shots need about 75 rpm **more**. The web app can also model an undershooter (the ball goes under the flywheel and leaves with **topspin**, so lift pushes it down) and a fixed hood instead of counter rollers (the hood doesn't move, so the ball leaves rolling at half the flywheel's surface speed). The robot's tables use the robot's own shooter |
 | Robot velocity (shoot on the move) | Yes | Full 3D flight, with drag on the ball's real speed through the air |
 | Robot acceleration during the shooting delay | Yes (robot code) | Speed at release = speed now + acceleration × 0.1 s, stopping at zero when braking |
-| **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 280–370 rpm with the placeholder inertia. The table shows how long the motor takes to get back into the band (full-power estimate; the hub's speed control is slower). The robot itself waits for the band, so it can't fire early |
+| **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 280–370 rpm with the placeholder inertia. The table shows how long the motor takes to get back into the band (full-power estimate; the hybrid speed control uses full power for most of that). The robot itself waits for the band, so it can't fire early |
 | Ball size, ball-to-lip clearance, angle into the cell | Yes | Ball radius kept clear of both lips and the side walls |
 | Where the ball leaves the wheel | Height: yes. Front-to-back: no | You enter the flywheel centre height; the app adds the wheel and ball radius (minus half the *Squeeze*) at right angles to the launch direction: above the axle on the robot's shooter, below it on an undershooter. The front-to-back part of that offset (about 2.5 in) and the distance from the axle to the turret pivot are not modelled |
 | Wheel growth at speed | No | Covered by calibrating efficiency |
@@ -120,6 +142,73 @@ To change the shooter or recalibrate:
 Spin, drop and robot inputs are in the web app (*Ball*, *Flywheel* and *Robot*). The spinning inertia (650 g·cm²) and the motor torque are **placeholders**: weigh the flywheel parts to improve them.
 
 This follows FRC 4414 HighTide's approach: physics worked out offline, one speed ratio calibrated from real shots, and the launch angle measured from slow-motion video. They have an adjustable hood and fit polynomials. This shooter has a fixed angle, so it uses lookup tables, and solves moving shots as full 3D flights instead.
+
+---
+
+## Test OpModes
+
+These are for testing on the bench, not for matches. On the Driver Station they're in the group **Test**.
+
+### Flywheel Idle Test
+
+Should the flywheel idle (spin slowly between shots), and how fast? There are three choices:
+- **Idle:** the motor keeps the wheel at, say, 1500 rpm. The spin-up is quicker, but it uses battery the whole match.
+- **Coast:** turn the motor off after a volley. It's free, and the wheel is still turning when the next volley starts.
+- **Off:** start from a full stop. Free, and the slowest spin-up.
+
+This OpMode measures all three and shows the current draw live. Only the flywheel runs. **Put the robot on a stand and keep balls out of the shooter.**
+
+| Button (gamepad 1) | What it does |
+| --- | --- |
+| **Bumpers** | Shot distance (from the shot table), 3 rows per press. Sets the shot speed and the scoring band. **Pick it before pressing Y**: the bumpers do nothing during the automatic test |
+| **Y** | Automatic test: every idle speed in `IDLE_LEVELS` (0, 1000, 1500, 2000, 2500 rpm), then one coast run. Takes 1 to 2 minutes, mostly waiting for the wheel to slow down |
+| **B** | Stops the automatic test, motor off |
+| **D-pad up / down** | Manual idle speed, 250 rpm per press (0 = motor off) |
+| **Hold A** | Manual spin-up to the shot speed. Telemetry shows how long it took to get into the band and the charge it used (mAh, average and peak current). Let go to drop back to idle |
+| **X** | Clears a flywheel encoder fault |
+
+For each idle speed the automatic test:
+1. gets to that speed and waits until the wheel stays there for 0.5 s. Coming down from the shot speed, the motor is off until the wheel coasts down to the idle speed, so the motor never brakes the wheel;
+2. averages the current that idle costs, for 3 s;
+3. asks for the shot speed and times how long until the wheel is **steady in the scoring band**. This uses the same rule as the robot: feeding starts 20 rpm inside the band and stops only when the wheel leaves the band;
+4. holds the shot speed for 1.5 s and averages that current.
+
+Some idle speeds are skipped, and telemetry says which and why:
+- **Already inside the scoring band:** that isn't idling, it's running at shot speed all match. At close distances 2500 rpm gets skipped.
+- **Between 0 and 250 rpm** (`MIN_IDLE_RPM`): the flywheel shuts itself off if its encoder reads under 100 rpm for 2 s while it is driven, because it thinks the cable is unplugged. Use 0 (motor off) instead.
+
+If the wheel doesn't coast down to an idle speed within 30 s, that level's idle current isn't measured: asking the motor for a lower speed then would just pull the wheel down. Its spin-up is still timed. A level that was stopped part-way (B, a fault, or Stop) shows as "not finished", and has `completed = false` in the results file.
+
+Then the **coast run**: spin up to the shot speed, motor off for `COAST_SEC` (6 s, a typical gap between volleys), then time the spin-up from whatever speed the wheel is still at.
+
+Telemetry always shows the current live: the flywheel motor and all the hubs together (what the battery supplies), each as "now" and as a 1 s average. To read a manual idle draw, set the idle with the D-pad and read the average.
+
+After the automatic test, telemetry lists each level with:
+- its **idle draw** (amps, averaged over 3 s);
+- the battery it would use idling for a whole 2:30 match (mAh). That is the most it could cost: the real figure is lower, because the robot isn't idling the whole time;
+- its **spin-up**: the time to get steady in the band, the charge that took (mAh), and the average and peak current on the way.
+
+Compare the two costs: idling costs a little all the time, and saves part of every spin-up. For example, if idling at 1500 rpm costs 17 mAh a match and saves 3 mAh per spin-up, it only pays off in battery with more than about 6 spin-ups a match. Mostly, though, idling buys time, not battery. The results file also has the spin-up charge measured at the hubs (`spinup_hub_amp_s`).
+
+Then it suggests one of these:
+- **Don't idle**, if even a full stop is steady in the band within `TARGET_SPINUP_SEC` (0.5 s).
+- **Turn the motor off between volleys**, if the coast run is fast enough. It also says what to idle at for longer gaps.
+- **Idle at the lowest speed that is fast enough.**
+
+Change `TARGET_SPINUP_SEC` to the spin-up your drivers can live with.
+
+Each level is measured once, and the spin-up times are only good to about one loop. Telemetry shows the loop time (expect 15–25 ms, because reading the current costs extra messages to the hub). So:
+- Run the test **twice**, once on a full battery and once on a used one (about 12.3 V).
+- Trust only differences bigger than a loop or two.
+- If a higher idle comes out slower than a lower one, telemetry warns you to run it again.
+
+If the flywheel encoder faults during the test, the test stops and the saved file is marked "results NOT valid".
+
+Every run saves two files on the Control Hub in `/sdcard/FIRST/data/`, named with the distance, date and time, so runs never overwrite each other:
+- `flywheel_idle_68in_<date>_<time>_results.csv`: one line per level, plus the run's distance, shot speed and band;
+- `flywheel_idle_68in_<date>_<time>_trace.csv`: every loop, for graphs.
+
+Download them with the REV Hardware Client.
 
 ---
 
@@ -203,7 +292,13 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - Calibrate the efficiency from test shots, then paste the new `ShotTable.java`. The table in the repo now uses **placeholder geometry**.
 - [ ] `ShotCalculator.java`: `LATENCY_SEC`, `MAX_ACCEL_IN_PER_SEC2` and `TOP_SPEED_IN_PER_SEC` (shoot on the move; keep the top speed the same as the web app's). `Flywheel.java`: `WINDOW_MARGIN_RPM`.
 - [ ] In the web app: the flywheel's spinning inertia (wheels, hub and anything else on that shaft) and the robot's real top speed after the Pedro tune.
-- [ ] `Flywheel.java`: `RPM_STEP` (how much each D-pad press changes the speed), and PIDF if the speed doesn't hold.
+- [ ] `Flywheel.java`: `RPM_STEP` (how much each D-pad press changes the speed).
+- [ ] Flywheel speed control (see [How the flywheel holds its speed](#how-the-flywheel-holds-its-speed)). Use the Flywheel Idle Test's manual mode, which shows the motor power:
+  - `KV_VOLTS_PER_RPM`: hold a speed with the D-pad and watch the power settle. KV = power × battery volts ÷ rpm. Do it at 2 or 3 speeds.
+  - `KS_VOLTS`: the smallest power × volts that just keeps the wheel turning slowly.
+  - `BANG_BELOW_RPM`: hold A and watch the top speed. If it goes past the top of the band, raise it. If the wheel crawls up the last few hundred rpm, lower it.
+  - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
+- [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
 - [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`.
 - [ ] `Flower.java`: `POSITION_A` and `POSITION_B`.
 
@@ -235,6 +330,9 @@ teamcode/
 │   ├── ShotCalculator.java       table lookups, shoot on the move
 │   ├── ShotTable.java            GENERATED by tools/shot-calculator: standing shots
 │   └── MovingShotTable.java      GENERATED by tools/shot-calculator: moving shots
+├── test/
+│   ├── FlywheelIdleTest.java     test OpMode: best flywheel idle speed, current draw
+│   └── FlywheelIdleSweep.java    the automatic part of that test (no hardware)
 ├── pedro/
 │   ├── Constants.java            drivetrain, Pinpoint and Foresight config
 │   └── Tuning.java               AutoTune entries

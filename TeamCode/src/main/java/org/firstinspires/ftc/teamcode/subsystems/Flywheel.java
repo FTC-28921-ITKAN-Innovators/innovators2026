@@ -5,13 +5,56 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 /**
  * Flywheel on a SWYFT 1:1 motor (6000 RPM free, 28 encoder ticks per rev).
- * Speed is held by the hub's built-in velocity PIDF.
+ *
+ * Speed control (CONTROL), worked out in this code every loop:
+ *  - HYBRID (default): the best of bang-bang and PIDF.
+ *      - More than BANG_BELOW_RPM under the target: full power, the fastest way back up after a shot.
+ *      - Near the target: feedforward + PI. Power = (KS + KV x target + KP x error + I) / battery volts.
+ *        Dividing by the battery voltage keeps the speed the same as the battery runs down.
+ *      - More than COAST_ABOVE_RPM over the target: motor off, the wheel coasts down. Power never
+ *        goes below 0, so the motor never drives the wheel backwards.
+ *  - HUB_PIDF: the hub's built-in velocity PIDF (the old way), kept as a fallback.
  */
 public class Flywheel {
+
+    public enum Control { HYBRID, HUB_PIDF }
+    public static Control CONTROL = Control.HYBRID;
+
+    // ---- HYBRID control. Placeholders: tune with the Flywheel Idle Test (hold A) ----
+    /** Full power while the wheel is more than this many rpm under the target. */
+    /**
+     * At full power the wheel gains about 100-200 rpm per loop, more than the whole feed band, and
+     * the speed reading lags a loop. So full power has to stop well short of the target, or the
+     * wheel overshoots out of the band. 400 lands on the target in the desktop simulation.
+     */
+    public static double BANG_BELOW_RPM = 400.0;
+    /** Motor off (the wheel coasts) while it is more than this many rpm over the target. */
+    public static double COAST_ABOVE_RPM = 100.0;
+    /** Volts to get the wheel turning at all (friction). */
+    public static double KS_VOLTS = 0.4;
+    /** Volts per rpm to hold a speed: 12 V / 6000 rpm free speed = 0.002, plus belt and roller drag. */
+    public static double KV_VOLTS_PER_RPM = 0.0021;
+    /** Extra volts per rpm of error, near the target. */
+    public static double KP_VOLTS_PER_RPM = 0.01;
+    /** Volts added per second for each rpm of error (fixes a KV that is a bit off). */
+    public static double KI_VOLTS_PER_RPM_SEC = 0.02;
+    /** The I part never goes past this many volts either way. */
+    public static double I_MAX_VOLTS = 1.5;
+    /** Battery voltage is read this often, seconds. Each read is an extra message to the hub. */
+    public static double VOLTAGE_PERIOD_SEC = 0.25;
+    /** Each new reading moves the battery voltage used this fraction of the way (smooths dips). */
+    public static double VOLTAGE_SMOOTHING = 0.3;
+    /** Power changes smaller than this are not sent (each send is a message to the hub). */
+    public static double POWER_DEADBAND = 0.005;
+    /** The power is sent again this often even if it hasn't changed, seconds (in case a hub reset). */
+    public static double RESEND_SEC = 0.5;
 
     public static DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD; // TODO: check spin direction
     public static double TICKS_PER_REV = 28.0;
@@ -31,20 +74,30 @@ public class Flywheel {
     /** The driver's adjustment can't go further than this either way. */
     public static double MAX_RPM_OFFSET = 1500.0;
 
-    // Hub velocity PIDF. F = 32767 / max ticks per second is REV's starting point.
+    // HUB_PIDF only: hub velocity PIDF. F = 32767 / max ticks per second is REV's starting point.
     public static double P = 1.2, I = 0.12, D = 0.0;
 
     private final DcMotorEx motor;
+    private final VoltageSensor battery;
     private boolean enabled = false;
     private double rpmOffset = 0.0;
     private double targetRpm = 0.0;
     private double lastCommandedTps = Double.NaN;
-    private boolean velocityControl = false;
+    private double lastPower = Double.NaN;      // last power sent in HYBRID / coast
+    private boolean velocityControl = false;    // motor is in RUN_USING_ENCODER (HUB_PIDF)
+    private boolean spinning = false;           // the motor is being driven (either control)
     private boolean encoderFault = false;
+    private final Hybrid hybrid = new Hybrid();
+    private double volts = Double.NaN;
     private final ElapsedTime sinceSpinUp = new ElapsedTime();
+    private final ElapsedTime sinceVoltage = new ElapsedTime();
+    private final ElapsedTime sinceSend = new ElapsedTime();
+    private Control lastControl = CONTROL;
+    private final ElapsedTime loopTimer = new ElapsedTime();
 
     public Flywheel(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, "flywheel");
+        battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
         motor.setDirection(DIRECTION);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT); // coast down, don't slam
         motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
@@ -86,50 +139,132 @@ public class Flywheel {
      * @param shotRpm flywheel speed the shot calculator worked out for this shot
      */
     public void update(double shotRpm) {
-        if (!enabled || encoderFault) {
-            targetRpm = 0.0;
+        if (!enabled || encoderFault || Double.isNaN(shotRpm) || Double.isInfinite(shotRpm)) {
+            targetRpm = 0.0;   // off, or no sensible speed asked for: coast
         } else {
             // Calculated speed plus the driver's adjustment, kept reachable
             targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO, shotRpm + rpmOffset));
         }
 
-        double tps = flywheelRpmToTicksPerSecond(targetRpm);
-        if (tps == 0.0) {
-            if (velocityControl) {
-                // In RUN_USING_ENCODER, power 0 means "hold 0 RPM" and the hub would
-                // brake the wheel hard. Leave velocity mode so FLOAT really coasts.
-                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-                velocityControl = false;
-            }
-            if (lastCommandedTps != 0.0) {
-                motor.setPower(0.0);
-                lastCommandedTps = 0.0;
-            }
-        } else {
+        double dt = Math.min(0.1, loopTimer.seconds());   // a long stall must not wind up the I part
+        loopTimer.reset();
+
+        if (targetRpm == 0.0) {
+            coast();
+            return;
+        }
+        if (!spinning || CONTROL != lastControl) {
+            if (!spinning) sinceSpinUp.reset();
+            spinning = true;
+            hybrid.reset();   // fresh start, or the control was switched (e.g. from the Dashboard)
+            lastControl = CONTROL;
+        }
+        if (CONTROL == Control.HUB_PIDF) {
             if (!velocityControl) {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
                 velocityControl = true;
                 lastCommandedTps = Double.NaN;   // force the velocity to be sent again
-                sinceSpinUp.reset();
+                lastPower = Double.NaN;
             }
+            double tps = flywheelRpmToTicksPerSecond(targetRpm);
             if (tps != lastCommandedTps) {
                 motor.setVelocity(tps);
                 lastCommandedTps = tps;
             }
-            if (encoderSuspect()) {
-                // With no speed feedback the hub ramps to full power: shut it down
-                encoderFault = true;
-                enabled = false;
-                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-                velocityControl = false;
-                motor.setPower(0.0);
-                lastCommandedTps = 0.0;
-                targetRpm = 0.0;
-            }
+        } else {
+            leaveVelocityMode();
+            setPower(hybrid.power(targetRpm, currentRpm(), batteryVolts(), dt));
+        }
+        if (encoderSuspect()) {
+            // With no speed feedback both controls go to full power: shut it down
+            encoderFault = true;
+            enabled = false;
+            targetRpm = 0.0;
+            coast();
         }
     }
 
-    /** True after the flywheel shut itself off because its encoder read ~0. A clears it. */
+    /**
+     * The HYBRID control law, with no hardware (so it can be tested on a laptop).
+     * Full power when far under the target, else feedforward + PI, never below 0.
+     */
+    public static class Hybrid {
+        private double integralVolts = 0.0;
+
+        public void reset() { integralVolts = 0.0; }
+        public double integralVolts() { return integralVolts; }
+
+        /** Power to send, 0 to 1. */
+        public double power(double target, double rpm, double batteryVolts, double dt) {
+            if (!(target > 0.0) || Double.isNaN(rpm)) return 0.0;   // also catches a NaN target
+            double error = target - rpm;
+            if (error > BANG_BELOW_RPM) return 1.0;     // far under: full power. The I part waits.
+            if (-error > COAST_ABOVE_RPM) return 0.0;   // far over: motor off, the wheel coasts
+            double ff = KS_VOLTS + KV_VOLTS_PER_RPM * target;
+            double p = KP_VOLTS_PER_RPM * error;
+            double unclamped = (ff + p + integralVolts) / batteryVolts;
+            // Only build up I while the output isn't stuck at full or zero, so it can't wind up
+            boolean stuckUp = unclamped >= 1.0 && error > 0, stuckDown = unclamped <= 0.0 && error < 0;
+            if (!stuckUp && !stuckDown) {
+                integralVolts = Math.max(-I_MAX_VOLTS, Math.min(I_MAX_VOLTS,
+                        integralVolts + KI_VOLTS_PER_RPM_SEC * error * dt));
+            }
+            return Math.max(0.0, Math.min(1.0, (ff + p + integralVolts) / batteryVolts));
+        }
+    }
+
+    /** Motor off, wheel coasts (FLOAT). */
+    private void coast() {
+        spinning = false;
+        hybrid.reset();
+        leaveVelocityMode();
+        setPower(0.0);
+    }
+
+    /**
+     * In RUN_USING_ENCODER, power 0 means "hold 0 RPM" and the hub would brake the wheel hard.
+     * Power control and coasting both run in RUN_WITHOUT_ENCODER (the encoder still counts).
+     */
+    private void leaveVelocityMode() {
+        if (velocityControl) {
+            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            velocityControl = false;
+            lastPower = Double.NaN;   // force the next power to be sent
+        }
+        lastCommandedTps = 0.0;
+    }
+
+    private void setPower(double power) {
+        if (Double.isNaN(power)) power = 0.0;
+        boolean edge = (power == 0.0 || power == 1.0) && power != lastPower;
+        // Also send it again now and then, in case the hub reset and forgot it
+        boolean refresh = sinceSend.seconds() >= RESEND_SEC;
+        if (Double.isNaN(lastPower) || edge || refresh || Math.abs(power - lastPower) >= POWER_DEADBAND) {
+            motor.setPower(power);
+            lastPower = power;
+            sinceSend.reset();
+        }
+    }
+
+    /**
+     * Battery voltage, read every VOLTAGE_PERIOD_SEC and smoothed, so one reading taken during a
+     * short dip (say, the drive accelerating hard) doesn't push the flywheel too fast.
+     * 12 V if there is no sensor or a bad reading.
+     */
+    private double batteryVolts() {
+        if (Double.isNaN(volts) || sinceVoltage.seconds() >= VOLTAGE_PERIOD_SEC) {
+            double v = battery == null ? Double.NaN : battery.getVoltage();
+            if (Double.isNaN(v) || v < 6.0) v = 12.0;
+            volts = Double.isNaN(volts) ? v : volts + VOLTAGE_SMOOTHING * (v - volts);
+            sinceVoltage.reset();
+        }
+        return volts;
+    }
+
+    /** Last power sent to the motor in HYBRID, 0 to 1 (NaN in HUB_PIDF). For telemetry. */
+    public double power() { return velocityControl ? Double.NaN : lastPower; }
+
+    /** True after the flywheel shut itself off because its encoder read ~0 or backwards. A clears it. */
     public boolean encoderFault() { return encoderFault; }
 
     /** Turn off and coast down right away (no update() call needed). */
@@ -140,13 +275,26 @@ public class Flywheel {
 
     /**
      * True when the wheel has been told to spin for a while but the encoder still reads
-     * almost nothing: the encoder cable is probably unplugged, so atSpeed() never fires.
+     * almost nothing (the encoder cable is probably unplugged), or reads backwards (motor and
+     * encoder wired so they disagree). Either way the speed control would push full power forever.
      */
     public boolean encoderSuspect() {
-        return velocityControl && sinceSpinUp.seconds() > 2.0 && Math.abs(currentRpm()) < 100.0;
+        if (!spinning) return false;
+        double rpm = currentRpm();
+        // Reads backwards: motor and encoder disagree (wiring), so the control would push full power forever
+        if (sinceSpinUp.seconds() > 0.5 && rpm < -100.0) return true;
+        return sinceSpinUp.seconds() > 2.0 && Math.abs(rpm) < 100.0;
     }
 
     public double targetRpm() { return targetRpm; }
+
+    /**
+     * Current the flywheel motor is drawing, amps. Not part of the hub's bulk read: each call is
+     * an extra message to the hub (a few ms), so only test OpModes should call it every loop.
+     */
+    public double currentAmps() {
+        return motor.getCurrent(CurrentUnit.AMPS);
+    }
 
     public double currentRpm() {
         return motor.getVelocity() * 60.0 / TICKS_PER_REV * GEAR_RATIO;
