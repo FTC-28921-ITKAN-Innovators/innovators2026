@@ -9,7 +9,7 @@ FTC team 28921 ITKAN Innovators, 2026–27 season (BIOBUZZ). Robot code on Pedro
 The robot has:
 - a mecanum drive (SWYFT Drive V2, 110 mm wheels) with a Pinpoint and SWYFT odometry pods;
 - a turret with 360° of travel that always tracks its own alliance's goal;
-- a 72 mm flywheel UNDER the ball, three 16 mm counter rollers on top, belted 50T : 35T, 1:1 from a 6000 rpm motor, fixed launch angle;
+- a 72 mm flywheel UNDER the ball (4 SWYFT 72 mm steel flywheels stacked on one shaft), three 16 mm counter rollers on top, belted 50T : 35T, 1:1 from a 6000 rpm motor, fixed launch angle;
 - an intake, a blocker and a "flower" mechanism.
 
 The robot weighs about 25 lb.
@@ -38,15 +38,16 @@ There are no unit tests in the repo. Shot code is checked with small desktop `ma
   - the flywheel speed drop per ball and the recovery estimate.
 
   Not modelled: bounces, wheel growth, battery sag. The README table "What the physics includes" lists all of this; keep it accurate.
-- **Flywheel speed control** (`subsystems/Flywheel.java`): a hybrid controller in robot code, not the hub's PIDF. Full power more than `BANG_BELOW_RPM` (400) under the target; feedforward (kS + kV·target, divided by battery volts) plus PI near it; motor off more than `COAST_ABOVE_RPM` over it. The control law is the hardware-free `Flywheel.Hybrid` class, checked on a laptop with a DC motor model. Its gains are untuned placeholders. `CONTROL = HUB_PIDF` is the fallback.
+- **Flywheel speed control** (`subsystems/Flywheel.java`): a hybrid controller in robot code, not the hub's PIDF. Full power more than `BANG_BELOW_RPM` (150, tuned in simulation for the 5200 g·cm² wheel) under the target; feedforward (kS + kV·target, divided by battery volts) plus PI near it; motor off more than `COAST_ABOVE_RPM` over it. The control law is the hardware-free `Flywheel.Hybrid` class, checked on a laptop with a DC motor model. Its gains are untuned placeholders. `CONTROL = HUB_PIDF` is the fallback.
+- **Turret control** (`subsystems/Turret.java`): P + KS + two feedforwards: `ROBOT_TURN_FF` (robot rotation) and `DRIVE_FF` (how fast the aim turns as the pivot drives: `ShotCalculator.Solution.aimRateDegPerSec`, found by looking the aim, lead included, up again `AIM_RATE_STEP_SEC` ahead). D acts on turret speed minus the speed the feedforwards expect, so it doesn't fight them. No I part on purpose. The control law is the static `Turret.controlPower`, checked on a laptop (also closed loop with the real `ShotCalculator`). Gains are untuned.
 - **Feeding** (`teleop/BaseTeleOp.java`, `subsystems/Flywheel.java`): the robot only feeds when the flywheel's *actual* speed is inside the scoring band, and the shot is valid, and the turret is on target. It holds when the speed leaves the band. It never shoots closer than the table's first distance. The driver's D-pad RPM offset shifts the band.
-- **Shoot on the move on the robot:** turret-pivot velocity and acceleration are estimated from pose differences. The release point and release velocity are predicted `LATENCY_SEC` ahead, split into radial and sideways components, then looked up in `MovingShotTable`.
+- **Shoot on the move on the robot:** turret-pivot velocity and acceleration are estimated from pose differences. The release point and release velocity are predicted `LATENCY_SEC` ahead, split into radial and sideways components, then looked up in `MovingShotTable`. If the shot becomes impossible for a moment while moving, the last good lead is kept for up to `LEAD_HOLD_SEC` (0.5 s) so the turret doesn't swing away and back; it still doesn't feed.
 
 ## Still placeholders or assumptions
 
 Say so whenever results depend on these:
 - **Launch angle 66°** is assumed: CAD shows a line at 24.01° from horizontal, read as the line through the wheel axles (90 − 24). Not confirmed.
-- **Exit height** 14 in, **efficiency** 0.85 (calibrate from test shots), **ball mass** 25 g, **spinning inertia** 650 g·cm², **motor stall torque** 0.144 N·m.
+- **Exit height** 14 in, **efficiency** 0.85 (calibrate from test shots), **ball mass** 25 g, **motor stall torque** 0.144 N·m. Spinning inertia is 5200 g·cm²: 4 SWYFT 72 mm steel flywheels at 1279 g·cm² each (SWYFT spec) plus about 80 estimated for the shaft, pulleys, rollers and motor. It only affects the web app's drop and recovery columns and the flywheel controller tuning, not the robot tables.
 - `FieldConstants` goals are still last season's corners. They should be the middle of the raised cell's mouth seen from above, and the raised cell switches ends each time the HIVE tips.
 - Pinpoint pod offsets and the turret pivot come from robot v9-solar (X 142.25 mm, Y 0, pivot 47.9 mm forward). The Pedro Foresight constants are still untuned example values.
 - The web app opens on test settings (undershooter, 70°, which is 20° from vertical). The robot's tables use the robot's settings (button *Use the robot's table settings*). Don't regenerate the tables from test settings.

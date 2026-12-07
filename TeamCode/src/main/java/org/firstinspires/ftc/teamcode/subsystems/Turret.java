@@ -59,7 +59,21 @@ public class Turret {
     public static double KP = 0.02;           // power per degree of error
     public static double KD = 0.0008;         // power per (degree/second) of turret speed
     public static double KS = 0.04;           // power to overcome friction (ramped in near target)
-    public static double ROBOT_TURN_FF = 1.0; // 0..1: counter-rotate while the robot spins (lower if it overshoots)
+    /**
+     * Counter-rotate while the robot spins. 1.0 = exactly the robot's turn rate, assuming the
+     * servos reach their free speed. Raise it a little (e.g. 1.15) if the turret trails while the
+     * robot turns (servos are slower under load), lower it if it overshoots.
+     */
+    public static double ROBOT_TURN_FF = 1.0;
+    /**
+     * Follow the goal while the robot DRIVES (not just turns). Driving past the HIVE swings the
+     * direction to the goal: about 86 deg/s at 60 in/s sideways, 40 in away. Without this the
+     * turret trails by up to 10 degrees and doesn't count as on target. 1.0 assumes the servos'
+     * free speed: tune it like ROBOT_TURN_FF (usually both end up about the same).
+     */
+    public static double DRIVE_FF = 1.0;
+    /** The drive feedforward treats the goal as at least this far away (the swing grows fast up close). */
+    public static double DRIVE_FF_MIN_DISTANCE_IN = 24.0;
     public static double MAX_POWER = 1.0;
     public static double ON_TARGET_DEG = 2.0;
     public static double TRIM_STEP_DEG = 5.0;       // driver's D-pad: big steps
@@ -158,13 +172,20 @@ public class Turret {
         return Math.hypot(goal.x() - pivot.x(), goal.y() - pivot.y());
     }
 
+    /** Same as the full update, for a robot that isn't driving (no drive feedforward). */
+    public void update(Pose robot, double robotOmega, Pose goal) {
+        update(robot, robotOmega, goal, 0.0);
+    }
+
     /**
      * Call every loop. The turret always tracks the goal.
      * @param robot        current robot pose (Pedro, radians)
      * @param robotOmega   robot turn rate, rad/s (counterclockwise positive)
      * @param goal         point to aim at
+     * @param aimRateDegPerSec how fast the aim direction turns on the field because the robot
+     *                         drives, deg/s (ShotCalculator.Solution.aimRateDegPerSec)
      */
-    public void update(Pose robot, double robotOmega, Pose goal) {
+    public void update(Pose robot, double robotOmega, Pose goal, double aimRateDegPerSec) {
         double current = angle();
         if (!started) {
             // INIT may have lasted a long time: start the timers and history fresh
@@ -193,14 +214,7 @@ public class Turret {
         double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim;
         targetAngle = chooseAimAngle(desired, current);
 
-        double error = targetAngle - current;
-        // Derivative on measurement: no kick when the target jumps
-        double power = KP * error - KD * velocity
-                + Math.copySign(KS * Math.min(1.0, Math.abs(error) / ON_TARGET_DEG), error);
-        if (reachable) {
-            // Robot spinning left means the turret must spin right to keep its aim
-            power += ROBOT_TURN_FF * (-Math.toDegrees(robotOmega) / MAX_DEG_PER_SEC);
-        }
+        double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable);
 
         // Never push further past a limit
         if ((power > 0 && current >= MAX_ANGLE) || (power < 0 && current <= MIN_ANGLE)) {
@@ -210,6 +224,51 @@ public class Turret {
 
         checkStall(current, power, dt);
         setPower(fault == null ? power : 0.0);
+    }
+
+    /**
+     * The turret's control law, with no hardware (so it can be tested on a laptop). Servo power,
+     * before the limit check and clipping:
+     *   P on the error; KS to get past friction (faded in near the target); while the goal is
+     *   reachable, feedforward for the robot turning and for the robot driving; and D on the
+     *   gap between the turret's speed and the speed the feedforward expects. D on that gap (not
+     *   on the raw speed) means D doesn't fight the feedforward, so the turret doesn't trail.
+     *   The expected speed comes from the robot's motion, not the target angle, so there is
+     *   still no kick when the target jumps.
+     * @param error            target angle minus turret angle, degrees
+     * @param turretDegPerSec  turret speed, degrees per second
+     * @param robotOmega       robot turn rate, rad/s (counterclockwise positive)
+     * @param aimRateDegPerSec how fast the aim direction turns on the field because the robot
+     *                         drives, deg/s
+     */
+    public static double controlPower(double error, double turretDegPerSec, double robotOmega,
+                                      double aimRateDegPerSec, boolean reachable) {
+        // The turret speed that keeps the aim: the aim's own turn minus the robot's turn
+        double expected = reachable ? aimRateDegPerSec - Math.toDegrees(robotOmega) : 0.0;
+        double power = KP * error - KD * (turretDegPerSec - expected)
+                + Math.copySign(KS * Math.min(1.0, Math.abs(error) / ON_TARGET_DEG), error);
+        if (reachable) {
+            // Robot spinning left means the turret must spin right to keep its aim
+            power += ROBOT_TURN_FF * (-Math.toDegrees(robotOmega) / MAX_DEG_PER_SEC);
+            // Driving swings the direction to the goal: turn with it
+            power += DRIVE_FF * (aimRateDegPerSec / MAX_DEG_PER_SEC);
+        }
+        return power;
+    }
+
+    /**
+     * How fast the direction from the turret pivot to the goal turns on the field because the
+     * pivot moves, degrees per second (counterclockwise positive). The goal itself stays still.
+     * Up close the swing grows fast, so the distance is treated as at least DRIVE_FF_MIN_DISTANCE_IN.
+     * 0 for bad input. ShotCalculator uses it when there is no lead to account for.
+     */
+    public static double goalSwingDegPerSec(double pivotX, double pivotY, double goalX, double goalY,
+                                            double vx, double vy) {
+        double rx = goalX - pivotX, ry = goalY - pivotY;
+        double r2 = Math.max(rx * rx + ry * ry, DRIVE_FF_MIN_DISTANCE_IN * DRIVE_FF_MIN_DISTANCE_IN);
+        // The pivot moving by v moves the goal by -v as seen from the pivot: d(angle)/dt = (r x -v) / r^2
+        double rate = Math.toDegrees((ry * vx - rx * vy) / r2);
+        return Double.isFinite(rate) ? rate : 0.0;
     }
 
     /**

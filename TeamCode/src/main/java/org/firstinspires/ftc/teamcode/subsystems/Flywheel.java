@@ -30,11 +30,13 @@ public class Flywheel {
     // ---- HYBRID control. Placeholders: tune with the Flywheel Idle Test (hold A) ----
     /** Full power while the wheel is more than this many rpm under the target. */
     /**
-     * At full power the wheel gains about 100-200 rpm per loop, more than the whole feed band, and
-     * the speed reading lags a loop. So full power has to stop well short of the target, or the
-     * wheel overshoots out of the band. 400 lands on the target in the desktop simulation.
+     * Full power stops this far under the target, then feedforward + PI brings the wheel in.
+     * Lower = quicker, but the speed reading lags a loop, so too low overshoots out of the band.
+     * Too high is bad as well: the I part builds up on the slow way in and overshoots.
+     * With 4 SWYFT 72 mm steel flywheels (about 5200 g cm^2) the wheel gains about 25 rpm per
+     * loop at full power, and 150 lands on the target in the desktop simulation.
      */
-    public static double BANG_BELOW_RPM = 400.0;
+    public static double BANG_BELOW_RPM = 150.0;
     /** Motor off (the wheel coasts) while it is more than this many rpm over the target. */
     public static double COAST_ABOVE_RPM = 100.0;
     /** Volts to get the wheel turning at all (friction). */
@@ -42,7 +44,7 @@ public class Flywheel {
     /** Volts per rpm to hold a speed: 12 V / 6000 rpm free speed = 0.002, plus belt and roller drag. */
     public static double KV_VOLTS_PER_RPM = 0.0021;
     /** Extra volts per rpm of error, near the target. */
-    public static double KP_VOLTS_PER_RPM = 0.01;
+    public static double KP_VOLTS_PER_RPM = 0.02;
     /** Volts added per second for each rpm of error (fixes a KV that is a bit off). */
     public static double KI_VOLTS_PER_RPM_SEC = 0.02;
     /** The I part never goes past this many volts either way. */

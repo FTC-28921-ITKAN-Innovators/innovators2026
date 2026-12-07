@@ -37,8 +37,11 @@ public class FlywheelIdleSweep {
     public static double SETTLE_MIN_SEC = 1.0;
     /** The wheel must stay at the idle speed this long before measuring, seconds. */
     public static double SETTLE_STEADY_SEC = 0.5;
-    /** Give up waiting for the idle speed after this long (a coasting wheel can take a while). */
-    public static double SETTLE_TIMEOUT_SEC = 30.0;
+    /**
+     * Give up waiting for the idle speed after this long. The 4 steel flywheels coast down slowly:
+     * from shot speed to 1000 rpm can take most of a minute.
+     */
+    public static double SETTLE_TIMEOUT_SEC = 120.0;
     /** How long the idle current is averaged over, seconds. */
     public static double MEASURE_SEC = 3.0;
     /** The wheel must stay in the band this long to count as steady, seconds. */

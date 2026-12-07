@@ -6,6 +6,22 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 
+## What still needs to be done
+
+In order. Each step links to the details.
+
+1. **Check directions and wiring** before anything moves on its own: drive motors, intake, turret servo direction and encoder sign, flywheel spin direction. See [Wiring and directions](#tuning-checklist).
+2. **Check the odometry pods** (push the robot 48 in, spin it 360°), then run the Pedro tuners. The turret's aim and shoot on the move both depend on the robot knowing where it is.
+3. **Set the goal positions** in `FieldConstants.java`. They are still last season's corners. Use the middle of the raised cell's mouth. The raised cell swaps ends each time the HIVE tips, so the code will also need a way to switch which end it aims at (not written yet).
+4. **Tune the turret** (`KS`, `KP`, `KD`, then `ROBOT_TURN_FF` and `DRIVE_FF`). See [How the turret works](#how-the-turret-works).
+5. **Tune the flywheel speed control and decide on idling.** Run the [Flywheel Idle Test](#flywheel-idle-test) twice (full battery, then a used one). With 4 steel flywheels, a spin-up from a stop takes about 1.3 s, so idling or coasting between volleys probably matters. The TeleOps don't idle yet: once the test says what to do, that has to be added to `BaseTeleOp.java`.
+6. **Confirm the shooter geometry and calibrate the shot table.** Measure the launch angle from slow-motion video (66° is assumed), measure the flywheel centre height and weigh a ball, then calibrate the efficiency from test shots in the web app and paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
+7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
+8. **Set the servo positions** for the blocker and the flower.
+9. **Write an autonomous.** There is none yet. TeleOp already picks up the position where an auto ends (see [Handing the position from auto to TeleOp](#handing-the-position-from-auto-to-teleop)).
+
+Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
+
 ---
 
 ## TeleOps
@@ -64,7 +80,15 @@ The driver and the operator both change the same aim adjustment, which shows on 
 
 ### How the turret works
 
-- It **always tracks your alliance's goal**, from anywhere on the field, using the odometry position. While the robot turns, it counter-rotates to stay on the goal.
+- It **always tracks your alliance's goal**, from anywhere on the field, using the odometry position.
+- **How it aims** (`subsystems/Turret.java`): the 4 CR servos get a power worked out every loop from the turret's encoder (about 49 ticks per turret degree). The power is:
+  - **P** (`KP`): more power the further off target it is;
+  - **D** (`KD`): less power the faster the turret turns compared with the speed the feedforwards expect, so it doesn't overshoot. It acts on that gap, not on the raw speed, so it never fights the feedforwards (that would leave the turret trailing by about 2° on fast passes);
+  - **KS** (`KS`): a little extra power to get past servo friction, faded in near the target so it doesn't buzz;
+  - **robot-turn feedforward** (`ROBOT_TURN_FF`): when the robot spins, the turret counter-spins at the same rate straight away, without waiting to fall behind;
+  - **drive feedforward** (`DRIVE_FF`): when the robot drives past the HIVE, the direction to the goal swings (about 86°/s at 60 in/s sideways, 40 in away). The turret turns with it straight away. `ShotCalculator` works out this rate from the measured robot speed, and it includes the shoot-on-the-move lead changing as the robot goes past (the lead itself changes as the robot goes past).
+- There is no I part on purpose: KS handles friction, and an I part would build up during the wrap-arounds.
+- **Why the drive feedforward matters:** in a desktop simulation, driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
 - It has 360° of travel (-180° to +180° from straight ahead). When the goal passes the limit behind the robot, the turret wraps back around the other way.
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
@@ -76,18 +100,18 @@ The flywheel uses a **hybrid** controller (`subsystems/Flywheel.java`), worked o
 
 | Wheel speed | Motor power |
 | --- | --- |
-| More than 400 rpm under the target (`BANG_BELOW_RPM`) | **Full power**, like bang-bang: the fastest way up, from a stop or after a shot |
+| More than 150 rpm under the target (`BANG_BELOW_RPM`) | **Full power**, like bang-bang: the fastest way up, from a stop or after a shot |
 | Near the target | **Feedforward + PI**: the volts it takes to hold that speed (`KS_VOLTS` + `KV_VOLTS_PER_RPM` × target), plus a correction for the error, divided by the battery voltage |
 | More than 100 rpm over the target (`COAST_ABOVE_RPM`) | **Off**: the wheel coasts down |
 
-- **Why not plain bang-bang?** The speed would swing up and down by 300–400 rpm. The feed band is only about 170–290 rpm wide, so the robot would keep stopping its feed.
+- **Why not plain bang-bang?** In the simulation the speed swings by about 55 rpm and sits about 25 rpm too fast. The feed band is only about 170–290 rpm wide, and that eats a big part of it.
 - **Why not the hub's PIDF?** It doesn't adjust for the battery voltage, so the wheel recovers more slowly as the battery runs down.
-- **Why does full power stop 400 rpm short?** At full power the wheel gains 100–200 rpm per loop, and the speed reading lags a loop. Stopping closer than 400 rpm overshoots out of the top of the band.
+- **Why does full power stop 150 rpm short?** The speed reading lags a loop. Stopping much closer overshoots. Stopping much further away lets the I part build up on the slow way in, and that overshoots too: at 400 the wheel went past the top of the band.
 
-In a desktop simulation with the placeholder flywheel inertia, it:
-- gets into the band from a stop in 0.2 s;
-- holds within about 20 rpm;
-- is back in the band 0.07 s after a ball;
+The shooter spins **4 SWYFT 72 mm steel flywheels**: about 5200 g·cm² of spinning inertia (1279 each from SWYFT, plus about 80 estimated for the shaft, pulleys, counter rollers and motor). The heavy wheels are slow to spin up but barely slow down when a ball goes through. In a desktop simulation it:
+- gets into the band from a stop in about 1.3 s (that long because the wheels are heavy: idling would cut it, see the [Flywheel Idle Test](#flywheel-idle-test));
+- holds within about 10 rpm;
+- loses only about 40 rpm per ball, so it stays in the band through 3 quick shots;
 - does the same on a 12.0 V and a 13.0 V battery.
 
 All the numbers are placeholders until tuned on the robot (see the [Tuning checklist](#tuning-checklist)). Set `CONTROL = HUB_PIDF` to go back to the hub's own PIDF. TeleOp telemetry shows the motor power as a percentage.
@@ -116,6 +140,7 @@ Shots come from a **physics model of the shooter**, so there's no distance table
   - *Moving shots at this distance* in the web app lists the RPM and turret lead for each speed, toward, away and sideways.
   - This replaces the usual *virtual goal* shortcut (aim at the goal shifted by velocity × standing flight time). The shortcut gets the lead 2–3° wrong sideways, and backing away it runs off the end of the table.
   - Faster than 75 in/s either way, or any motion the ball can't score from (like driving at the HIVE from close in), and it won't shoot.
+  - **Short gaps keep the lead:** driving past the HIVE, the shot can be impossible for a moment ("can't score moving like this", or just out of range). The turret then keeps the last good lead for up to 0.5 s (`LEAD_HOLD_SEC`), as long as the robot keeps moving the same way sideways. If it slows down sideways the held lead shrinks to match. It still doesn't feed in the gap, and a gap longer than 0.5 s still drops the lead to 0. Without this, the lead dropped to 0 and the turret swung up to about 40° away and straight back (seen in a simulated pass 31 in from the goal at 60 in/s). With it, the turret stayed within about 1° of the aim whenever there was a shot.
   - **Robot weight (25 lb)** doesn't change where the ball goes: the ball keeps the robot's velocity whatever the robot weighs. It only sets the recoil (about 0.2 to 0.26 in/s per shot, too small to matter) and how fast the robot can change speed (`MAX_ACCEL_IN_PER_SEC2`, 100 in/s²).
 - **Only shoots when it can score:** it won't feed outside the table's distances (closer than 31 in is too close to the HIVE: the ball can't get into the mouth), or while the flywheel's actual speed is outside the scoring band. Feeding starts once the speed is 20 rpm inside the band (`WINDOW_MARGIN_RPM`) and stops as soon as it leaves it. The driver's D-pad adjustment moves the band along with the target. Telemetry shows why it isn't shooting.
 
@@ -132,14 +157,14 @@ To change the shooter or recalibrate:
 | **Spin and Magnus lift** | Yes | The flywheel surface moves about 3× faster than the counter rollers, so the ball leaves with about 900 rpm of **backspin** (flywheel under the ball). Lift is square to the ball's path and slowly fades (*Spin decay*). On this steep 66° shot it pushes the ball back while it rises, so far shots need about 75 rpm **more**. The web app can also model an undershooter (the ball goes under the flywheel and leaves with **topspin**, so lift pushes it down) and a fixed hood instead of counter rollers (the hood doesn't move, so the ball leaves rolling at half the flywheel's surface speed). The robot's tables use the robot's own shooter |
 | Robot velocity (shoot on the move) | Yes | Full 3D flight, with drag on the ball's real speed through the air |
 | Robot acceleration during the shooting delay | Yes (robot code) | Speed at release = speed now + acceleration × 0.1 s, stopping at zero when braking |
-| **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 280–370 rpm with the placeholder inertia. The table shows how long the motor takes to get back into the band (full-power estimate; the hybrid speed control uses full power for most of that). The robot itself waits for the band, so it can't fire early |
+| **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 33–44 rpm with the 4 steel flywheels (5200 g·cm²), so the wheel usually stays inside the band. The table shows how long the motor takes to get back into the band when it doesn't (full-power estimate). The robot itself waits for the band, so it can't fire early |
 | Ball size, ball-to-lip clearance, angle into the cell | Yes | Ball radius kept clear of both lips and the side walls |
 | Where the ball leaves the wheel | Height: yes. Front-to-back: no | You enter the flywheel centre height; the app adds the wheel and ball radius (minus half the *Squeeze*) at right angles to the launch direction: above the axle on the robot's shooter, below it on an undershooter. The front-to-back part of that offset (about 2.5 in) and the distance from the axle to the turret pivot are not modelled |
 | Wheel growth at speed | No | Covered by calibrating efficiency |
 | Bounces off the lips or back wall | No | A ball that would hit a lip counts as a miss |
 | Air density, ball wear, battery sag during a burst | No | Recalibrate efficiency if shots drift |
 
-Spin, drop and robot inputs are in the web app (*Ball*, *Flywheel* and *Robot*). The spinning inertia (650 g·cm²) and the motor torque are **placeholders**: weigh the flywheel parts to improve them.
+Spin, drop and robot inputs are in the web app (*Ball*, *Flywheel* and *Robot*). The spinning inertia (5200 g·cm²) comes from SWYFT's spec for the 4 steel flywheels, plus an estimate for the shaft, pulleys, rollers and motor. The motor torque is still a **placeholder**. The inertia doesn't change the robot's tables, only the drop and recovery columns.
 
 This follows FRC 4414 HighTide's approach: physics worked out offline, one speed ratio calibrated from real shots, and the launch angle measured from slow-motion video. They have an adjustable hood and fit polynomials. This shooter has a fixed angle, so it uses lookup tables, and solves moving shots as full 3D flights instead.
 
@@ -161,7 +186,7 @@ This OpMode measures all three and shows the current draw live. Only the flywhee
 | Button (gamepad 1) | What it does |
 | --- | --- |
 | **Bumpers** | Shot distance (from the shot table), 3 rows per press. Sets the shot speed and the scoring band. **Pick it before pressing Y**: the bumpers do nothing during the automatic test |
-| **Y** | Automatic test: every idle speed in `IDLE_LEVELS` (0, 1000, 1500, 2000, 2500 rpm), then one coast run. Takes 1 to 2 minutes, mostly waiting for the wheel to slow down |
+| **Y** | Automatic test: every idle speed in `IDLE_LEVELS` (0, 1000, 1500, 2000, 2500 rpm), then one coast run. Takes about 2 to 4 minutes, mostly waiting for the heavy steel flywheels to coast down |
 | **B** | Stops the automatic test, motor off |
 | **D-pad up / down** | Manual idle speed, 250 rpm per press (0 = motor off) |
 | **Hold A** | Manual spin-up to the shot speed. Telemetry shows how long it took to get into the band and the charge it used (mAh, average and peak current). Let go to drop back to idle |
@@ -281,8 +306,10 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 **3. Turret** (`subsystems/Turret.java`)
 - [ ] Turn it by hand to check the wiring has slack for a full ±180°.
 - [ ] `STALL_DEADBAND`: the smallest power that just starts the turret moving.
-- [ ] `KP`, `KD`, `KS`: aims quickly without overshooting.
-- [ ] `ROBOT_TURN_FF`: stays on the goal while the robot spins. Lower it if it overshoots.
+- [ ] `KS`: the smallest power that gets the turret moving (a bit under `STALL_DEADBAND`).
+- [ ] `KP`, `KD`: with the robot still, nudge the aim with the D-pad. The turret should get there quickly and stop without swinging past. Raise `KP` if it is slow, raise `KD` if it overshoots.
+- [ ] `ROBOT_TURN_FF`: spin the robot on the spot and watch the turret error on telemetry. If it trails behind the turn, raise it a little (1.1, 1.2: the servos are slower under load than their free speed). If it runs ahead, lower it.
+- [ ] `DRIVE_FF`: drive sideways past the HIVE at about 40 in. Same rule as `ROBOT_TURN_FF`. The two usually end up about the same.
 - [x] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center. Set from robot v9-solar: 47.9 mm (1.89 in) forward, 0 left.
 
 **4. Shooter**
@@ -291,12 +318,13 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - In the web app, set the real flywheel centre height (floor to the middle of the flywheel axle) and squeeze, and weigh a ball.
   - Calibrate the efficiency from test shots, then paste the new `ShotTable.java`. The table in the repo now uses **placeholder geometry**.
 - [ ] `ShotCalculator.java`: `LATENCY_SEC`, `MAX_ACCEL_IN_PER_SEC2` and `TOP_SPEED_IN_PER_SEC` (shoot on the move; keep the top speed the same as the web app's). `Flywheel.java`: `WINDOW_MARGIN_RPM`.
-- [ ] In the web app: the flywheel's spinning inertia (wheels, hub and anything else on that shaft) and the robot's real top speed after the Pedro tune.
+- [x] Flywheel spinning inertia in the web app: 5200 g·cm² (4 SWYFT 72 mm steel flywheels). If you have the web app open from before, press *Use the robot's table settings* to load it. That keeps your calibrated efficiency.
+- [ ] In the web app: the robot's real top speed after the Pedro tune.
 - [ ] `Flywheel.java`: `RPM_STEP` (how much each D-pad press changes the speed).
 - [ ] Flywheel speed control (see [How the flywheel holds its speed](#how-the-flywheel-holds-its-speed)). Use the Flywheel Idle Test's manual mode, which shows the motor power:
   - `KV_VOLTS_PER_RPM`: hold a speed with the D-pad and watch the power settle. KV = power × battery volts ÷ rpm. Do it at 2 or 3 speeds.
   - `KS_VOLTS`: the smallest power × volts that just keeps the wheel turning slowly.
-  - `BANG_BELOW_RPM`: hold A and watch the top speed. If it goes past the top of the band, raise it. If the wheel crawls up the last few hundred rpm, lower it.
+  - `BANG_BELOW_RPM` (150): hold A and watch the top speed. If it goes past the top of the band, try a little higher or lower: overshoot can come from stopping full power too late (raise it) or from the I part building up on a slow way in (lower it, or lower `KI_VOLTS_PER_RPM_SEC`). If the wheel crawls up the last 100 rpm, lower it.
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
 - [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`.

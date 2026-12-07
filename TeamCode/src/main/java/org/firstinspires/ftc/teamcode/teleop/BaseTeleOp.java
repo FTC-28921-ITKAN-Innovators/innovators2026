@@ -169,7 +169,7 @@ public abstract class BaseTeleOp extends OpMode {
         Pose goal = FieldConstants.goalFor(OpModeStorage.alliance);
         ShotCalculator.Solution shot = shotCalculator.solve(pose, goal);
 
-        turret.update(pose, follower.velocity().omega, shot.aimPoint);
+        turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
 

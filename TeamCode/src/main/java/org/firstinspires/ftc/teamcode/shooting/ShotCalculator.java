@@ -68,6 +68,19 @@ public class ShotCalculator {
      * points that can carry at least this much of the weight. Otherwise: no shot.
      */
     public static double MIN_GOOD_WEIGHT = 0.7;
+    /**
+     * The aim rate for the turret's drive feedforward is found by looking the aim up again where
+     * the pivot will be this much later, at today's speed. Two extra table lookups, no physics.
+     */
+    public static double AIM_RATE_STEP_SEC = 0.05;
+    /**
+     * Driving past the HIVE, the shot can be impossible for a moment ("can't score moving like
+     * this", or just out of range). Without a lead the turret would swing away by up to about 40
+     * degrees and straight back. Instead it keeps the last good lead for up to this long (seconds),
+     * as long as the robot keeps moving the same way sideways (made smaller if it slows down
+     * sideways). It still doesn't feed in the gap. A longer gap still drops the lead to 0.
+     */
+    public static double LEAD_HOLD_SEC = 0.5;
 
     /** One shot: everything the robot needs to take it. */
     public static class Solution {
@@ -88,9 +101,17 @@ public class ShotCalculator {
         public final double timeOfFlightSec;
         /** Turret pivot speed toward the cell and sideways (+ = left), inches per second. */
         public final double radialInPerSec, sidewaysInPerSec;
+        /**
+         * How fast the aim direction turns on the field because the robot drives, degrees per
+         * second (counterclockwise positive). Includes the lead changing as the robot's motion
+         * turns relative to the cell. 0 while the speed estimate is settling. For the turret's
+         * drive feedforward.
+         */
+        public final double aimRateDegPerSec;
 
         Solution(boolean valid, String problem, double rpm, double minRpm, double maxRpm, Pose aimPoint,
-                 double leadDeg, double distanceIn, double timeOfFlightSec, double radial, double sideways) {
+                 double leadDeg, double distanceIn, double timeOfFlightSec, double radial, double sideways,
+                 double aimRateDegPerSec) {
             this.valid = valid;
             this.problem = problem;
             this.rpm = rpm;
@@ -102,6 +123,7 @@ public class ShotCalculator {
             this.timeOfFlightSec = timeOfFlightSec;
             this.radialInPerSec = radial;
             this.sidewaysInPerSec = sideways;
+            this.aimRateDegPerSec = aimRateDegPerSec;
         }
 
         public double robotSpeedInPerSec() { return Math.hypot(radialInPerSec, sidewaysInPerSec); }
@@ -120,6 +142,11 @@ public class ShotCalculator {
     private double lastGoodRpm = ShotTable.RPM[ShotTable.RPM.length / 2];
     private final double[] moving = new double[4];
     private final double[] predicted = new double[4];
+    private final double[] ahead = new double[4];
+    // Last good moving lead, for LEAD_HOLD_SEC (see there)
+    private final ElapsedTime leadTimer = new ElapsedTime();
+    private double heldLeadDeg = 0.0, heldSideways = 0.0;
+    private boolean haveHeldLead = false;
     private int settling = SETTLE_LOOPS;
 
     // A badly pasted table would otherwise throw mid-match, and only while moving. Fail at init instead.
@@ -199,6 +226,23 @@ public class ShotCalculator {
                 }
             }
         }
+        boolean freshLead = problem == null && isMoving;
+        if (freshLead) {
+            heldLeadDeg = leadDeg;
+            heldSideways = sideways;
+            haveHeldLead = true;
+            leadTimer.reset();
+        } else if (!isMoving || settling > 0 || Double.isNaN(distance)) {
+            haveHeldLead = false;   // standing still, or the speed estimate started over
+        } else if (haveHeldLead && leadTimer.seconds() <= LEAD_HOLD_SEC) {
+            if (!(sideways * heldSideways >= 0.0)) {
+                haveHeldLead = false;   // now moving the other way sideways: the old lead is wrong
+            } else if (Math.abs(heldSideways) > 1e-6) {
+                // Short gap in a moving pass: keep aiming with the last lead, made smaller if the
+                // robot slows down sideways (braking), never bigger
+                leadDeg = heldLeadDeg * Math.min(1.0, Math.abs(sideways) / Math.abs(heldSideways));
+            }
+        }
 
         // The turret turns from where it is NOW: aim along the release point's line to the cell,
         // turned by the lead. Pointing directions match even though the start points differ.
@@ -206,14 +250,44 @@ public class ShotCalculator {
         double reach = Double.isNaN(distance) ? 0.0 : distance;
         Pose aimPoint = new Pose(pivot.x() + reach * Math.cos(aim), pivot.y() + reach * Math.sin(aim));
 
+        double aimRate = settling > 0 ? 0.0
+                : aimRateDegPerSec(px, py, goal, aim, mvx, mvy, problem == null && isMoving);
         wasValid = problem == null;
         if (problem != null) {
             return new Solution(false, problem, lastGoodRpm, Double.NaN, Double.NaN, aimPoint, leadDeg,
-                    distance, Double.NaN, radial, sideways);
+                    distance, Double.NaN, radial, sideways, aimRate);
         }
         lastGoodRpm = rpm;
         return new Solution(true, null, rpm, minRpm, maxRpm, aimPoint, leadDeg, distance,
-                lookup(ShotTable.TIME_OF_FLIGHT_SEC, distance), radial, sideways);
+                lookup(ShotTable.TIME_OF_FLIGHT_SEC, distance), radial, sideways, aimRate);
+    }
+
+    /**
+     * How fast the aim direction turns as the pivot drives on at its current speed, deg/s.
+     * With a lead: look the aim up again AIM_RATE_STEP_SEC later (same release speed, pivot moved
+     * by v times the step), so the lead's own change is included. Without one: the direction to
+     * the cell, worked out exactly. 0 for bad input.
+     * @param aim      the aim direction now, radians (bearing + lead)
+     * @param withLead true if {@code aim} includes a lead from the moving table
+     */
+    private double aimRateDegPerSec(double px, double py, Pose goal, double aim,
+                                    double mvx, double mvy, boolean withLead) {
+        double rate = Double.NaN;
+        if (withLead) {
+            double h = AIM_RATE_STEP_SEC;
+            double dx = goal.x() - (px + vx * h), dy = goal.y() - (py + vy * h);
+            double bearing = Math.atan2(dy, dx);
+            double radial = mvx * Math.cos(bearing) + mvy * Math.sin(bearing);
+            double sideways = -mvx * Math.sin(bearing) + mvy * Math.cos(bearing);
+            if (h > 0 && movingCorrection(Math.hypot(dx, dy), radial, sideways, ahead)) {
+                double turn = bearing + Math.toRadians(ahead[3]) - aim;
+                rate = Math.toDegrees(Math.atan2(Math.sin(turn), Math.cos(turn))) / h;   // wrapped to +-180
+            }
+        }
+        if (!Double.isFinite(rate)) {   // no lead, or it can't be looked up just ahead
+            rate = Turret.goalSwingDegPerSec(px, py, goal.x(), goal.y(), vx, vy);
+        }
+        return Double.isFinite(rate) ? rate : 0.0;
     }
 
     /** Straight-line interpolation in a ShotTable column; holds the end values outside the range. */
