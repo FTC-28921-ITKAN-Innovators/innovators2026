@@ -20,8 +20,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import java.util.List;
 
 /**
- * Shared one-driver TeleOp. FieldCentricTeleOp and RobotCentricTeleOp only pick the
- * drive style; everything else is identical.
+ * Shared TeleOp. FieldCentricTeleOp and RobotCentricTeleOp only pick the drive style;
+ * everything else is identical. The driver (gamepad 1) runs everything; the operator
+ * (gamepad 2) can also adjust the turret aim.
  *
  * During INIT:   X = Blue alliance, B = Red alliance
  *
@@ -34,14 +35,17 @@ import java.util.List;
  *   Right trigger       SHOOT (hold): spins up the flywheel, opens the blocker and
  *                       feeds whenever the flywheel is at speed and the turret is on the goal
  *   A                   flywheel on/off
- *   B                   flywheel speed from distance to goal
- *   D-pad up / down     flywheel FAR / CLOSE preset
+ *   D-pad up / down     flywheel speed +/- 100 RPM (on top of the distance-based speed)
+ *   B                   reset the flywheel speed adjustment to 0
+ *   D-pad left / right  turret aim 5 degrees left / right (big steps)
  *   Y                   clear a turret fault
- *   D-pad left / right  nudge the aim 2 degrees left / right
  *   Left stick button   flower mech: switch position
  *   Right stick button  HOLD 1 s: re-zero turret (turret must be pointing forward)
  *   X                   auto-hold on/off
  *   Start               field-centric only: "forward" = the way the robot faces now
+ *
+ * Gamepad 2 (operator)
+ *   Left / right bumper turret aim 1 degree left / right (fine steps)
  *
  * The turret always tracks YOUR alliance's goal (picked in INIT), from anywhere on the field.
  * The controller rumbles when the flywheel reaches its target speed.
@@ -169,9 +173,9 @@ public abstract class BaseTeleOp extends OpMode {
 
         // Flywheel
         if (gamepad1.aWasPressed()) flywheel.toggle();
-        if (gamepad1.bWasPressed()) flywheel.setMode(Flywheel.Mode.DISTANCE);
-        if (gamepad1.dpadUpWasPressed()) flywheel.setMode(Flywheel.Mode.FAR);
-        if (gamepad1.dpadDownWasPressed()) flywheel.setMode(Flywheel.Mode.CLOSE);
+        if (gamepad1.dpadUpWasPressed()) flywheel.increaseRpm();
+        if (gamepad1.dpadDownWasPressed()) flywheel.decreaseRpm();
+        if (gamepad1.bWasPressed()) flywheel.resetRpmOffset();
 
         // Turret
         if (gamepad1.yWasPressed()) { turret.clearFault(); gamepad1.rumble(RUMBLE_MS); }
@@ -184,8 +188,11 @@ public abstract class BaseTeleOp extends OpMode {
             rezeroDone = true;
             gamepad1.rumble(400);
         }
-        if (gamepad1.dpadLeftWasPressed()) turret.trimLeft();
-        if (gamepad1.dpadRightWasPressed()) turret.trimRight();
+        // Turret aim: driver's D-pad moves it in big steps, operator's bumpers in small ones
+        if (gamepad1.dpadLeftWasPressed()) turret.adjustTrim(Turret.TRIM_STEP_DEG);
+        if (gamepad1.dpadRightWasPressed()) turret.adjustTrim(-Turret.TRIM_STEP_DEG);
+        if (gamepad2.leftBumperWasPressed()) turret.adjustTrim(Turret.FINE_TRIM_STEP_DEG);
+        if (gamepad2.rightBumperWasPressed()) turret.adjustTrim(-Turret.FINE_TRIM_STEP_DEG);
 
         // Flower mech
         if (gamepad1.leftStickButtonWasPressed()) flower.toggle();
@@ -259,8 +266,8 @@ public abstract class BaseTeleOp extends OpMode {
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addLine();
-        telemetry.addData("Flywheel", "%s  %s  target %.0f / actual %.0f RPM%s",
-                flywheel.enabled() ? "ON" : "off", flywheel.mode(),
+        telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM%s",
+                flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
                 flywheel.targetRpm(), flywheel.currentRpm(), flywheel.atSpeed() ? "  READY" : "");
         telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
                 turret.angle(), turret.targetAngle(), turret.trim(),

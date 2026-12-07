@@ -17,7 +17,7 @@ On the Driver Station, both are in the **Competition** group:
 | **Field Centric TeleOp** | Pushing the stick forward always drives away from the drivers, whichever way the robot faces |
 | **Robot Centric TeleOp** | Pushing the stick forward drives the way the robot faces |
 
-Apart from the driving style they are the same, and both use one driver on gamepad 1.
+Apart from the driving style they are the same. The **driver** (gamepad 1) runs everything, and the **operator** (gamepad 2) can also adjust the turret aim.
 
 ### Before pressing start (INIT)
 
@@ -27,7 +27,7 @@ Apart from the driving style they are the same, and both use one driver on gamep
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
    - Otherwise it assumes the robot is on the alliance start spot set in `FieldConstants`, so put it there.
 
-### Controls (gamepad 1)
+### Driver controls (gamepad 1)
 
 | Input | Action |
 | --- | --- |
@@ -38,16 +38,24 @@ Apart from the driving style they are the same, and both use one driver on gamep
 | Left bumper (hold) | Outtake (spit balls out) |
 | **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds once the flywheel is at speed **and** the turret is on the goal |
 | A | Flywheel on/off |
-| B | Flywheel speed from distance to the goal (default) |
-| D-pad up / down | Flywheel FAR / CLOSE preset |
-| D-pad left / right | Nudge the turret aim 2° left / right |
+| D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed it picks from the distance to the goal) |
+| B | Reset the flywheel speed adjustment to 0 |
+| D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Y | Clear a turret fault |
 | Right stick button (hold 1 s) | Re-zero the turret (point it straight forward first) |
 | Left stick button | Switch the flower mech between its two positions |
 | X | Auto-hold on/off (holds the robot's position when the sticks are released) |
 | Start | Field-centric only: make the way the robot faces now "forward" |
 
-The controller **rumbles** when the flywheel reaches its target speed.
+The driver's controller **rumbles** when the flywheel reaches its target speed.
+
+### Operator controls (gamepad 2)
+
+| Input | Action |
+| --- | --- |
+| Left / right bumper | Turret aim 1° left / right per press (fine steps; the driver's D-pad does 5°) |
+
+The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
 ### How the turret works
 
@@ -133,7 +141,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center.
 
 **4. Shooter**
-- [ ] `Flywheel.java`: `DISTANCE_TO_RPM` table (test-shoot from a few distances), the `CLOSE_RPM` and `FAR_RPM` presets, and PIDF if the speed doesn't hold.
+- [ ] `Flywheel.java`: `DISTANCE_TO_RPM` table (test-shoot from a few distances), `RPM_STEP` (how much each D-pad press changes the speed), and PIDF if the speed doesn't hold.
 - [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`.
 - [ ] `Flower.java`: `POSITION_A` and `POSITION_B`.
 
@@ -155,7 +163,7 @@ teamcode/
 │   └── RobotCentricTeleOp.java
 ├── subsystems/
 │   ├── Turret.java               auto-aim, wrap-around, fault protection
-│   ├── Flywheel.java             velocity control, distance table, presets
+│   ├── Flywheel.java             velocity control, distance table, D-pad speed adjust
 │   ├── Intake.java
 │   ├── Blocker.java
 │   └── Flower.java

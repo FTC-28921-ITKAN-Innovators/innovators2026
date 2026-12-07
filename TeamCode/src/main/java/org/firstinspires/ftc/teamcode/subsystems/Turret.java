@@ -62,7 +62,8 @@ public class Turret {
     public static double ROBOT_TURN_FF = 1.0; // 0..1: counter-rotate while the robot spins (lower if it overshoots)
     public static double MAX_POWER = 1.0;
     public static double ON_TARGET_DEG = 2.0;
-    public static double TRIM_STEP_DEG = 2.0;
+    public static double TRIM_STEP_DEG = 5.0;       // driver's D-pad: big steps
+    public static double FINE_TRIM_STEP_DEG = 1.0;  // operator's bumpers: small steps
 
     // ---- Fault detection ----
     // Stall: the power sent should have moved the turret STALL_EXPECTED_DEG by now, but the
@@ -127,8 +128,8 @@ public class Turret {
         fault = null;
     }
 
-    public void trimLeft() { trim += TRIM_STEP_DEG; }
-    public void trimRight() { trim -= TRIM_STEP_DEG; }
+    /** Shift the aim left (positive) or right (negative) by this many degrees. */
+    public void adjustTrim(double degrees) { trim += degrees; }
     public double trim() { return trim; }
 
     public double targetAngle() { return targetAngle; }

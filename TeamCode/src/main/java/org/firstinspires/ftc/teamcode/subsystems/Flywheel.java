@@ -20,9 +20,10 @@ public class Flywheel {
 
     public static double READY_TOLERANCE_RPM = 100.0;
 
-    // Presets (TODO: tune on the field)
-    public static double CLOSE_RPM = 3000.0;
-    public static double FAR_RPM = 4200.0;
+    /** RPM added or removed by each D-pad up / down press, on top of the distance speed. */
+    public static double RPM_STEP = 100.0;
+    /** The driver's adjustment can't go further than this either way. */
+    public static double MAX_RPM_OFFSET = 1500.0;
 
     /**
      * Distance to goal (inches) -> flywheel RPM. Linear interpolation between rows.
@@ -39,11 +40,9 @@ public class Flywheel {
     // Hub velocity PIDF. F = 32767 / max ticks per second is REV's starting point.
     public static double P = 1.2, I = 0.12, D = 0.0;
 
-    public enum Mode { DISTANCE, CLOSE, FAR }
-
     private final DcMotorEx motor;
     private boolean enabled = false;
-    private Mode mode = Mode.DISTANCE;
+    private double rpmOffset = 0.0;
     private double targetRpm = 0.0;
     private double lastCommandedTps = Double.NaN;
     private boolean velocityControl = false;
@@ -73,19 +72,29 @@ public class Flywheel {
     public void setEnabled(boolean on) { enabled = on; }
     public boolean enabled() { return enabled; }
 
-    public void setMode(Mode newMode) { mode = newMode; }
-    public Mode mode() { return mode; }
+    /** D-pad up: shoot a bit faster. */
+    public void increaseRpm() {
+        rpmOffset = Math.min(rpmOffset + RPM_STEP, MAX_RPM_OFFSET);
+    }
+
+    /** D-pad down: shoot a bit slower. */
+    public void decreaseRpm() {
+        rpmOffset = Math.max(rpmOffset - RPM_STEP, -MAX_RPM_OFFSET);
+    }
+
+    /** B: back to the plain distance-based speed. */
+    public void resetRpmOffset() { rpmOffset = 0.0; }
+
+    public double rpmOffset() { return rpmOffset; }
 
     /** Call every loop with the current distance from the turret to the goal. */
     public void update(double distanceToGoalInches) {
         if (!enabled || encoderFault) {
             targetRpm = 0.0;
-        } else if (mode == Mode.CLOSE) {
-            targetRpm = CLOSE_RPM;
-        } else if (mode == Mode.FAR) {
-            targetRpm = FAR_RPM;
         } else {
-            targetRpm = rpmForDistance(distanceToGoalInches);
+            // Speed from the distance table plus the driver's adjustment, kept reachable
+            targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO,
+                    rpmForDistance(distanceToGoalInches) + rpmOffset));
         }
 
         double tps = flywheelRpmToTicksPerSecond(targetRpm);
