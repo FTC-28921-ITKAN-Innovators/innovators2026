@@ -10,18 +10,23 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 ## TeleOps
 
-On the Driver Station, both are in the **Competition** group:
+Pick the one for your alliance. On the Driver Station they're grouped under **Blue** and **Red**:
 
-| OpMode | Driving style |
-| --- | --- |
-| **Field Centric TeleOp** | Pushing the stick forward always drives away from the drivers, whichever way the robot faces |
-| **Robot Centric TeleOp** | Pushing the stick forward drives the way the robot faces |
+| OpMode | Alliance | Driving style |
+| --- | --- | --- |
+| **Blue Field Centric** | Blue | Field-centric |
+| **Blue Robot Centric** | Blue | Robot-centric |
+| **Red Field Centric** | Red | Field-centric |
+| **Red Robot Centric** | Red | Robot-centric |
 
-Apart from the driving style they are the same. The **driver** (gamepad 1) runs everything, and the **operator** (gamepad 2) can also adjust the turret aim.
+- **Field-centric:** pushing the stick forward always drives away from the drivers, whichever way the robot faces.
+- **Robot-centric:** pushing the stick forward drives the way the robot faces.
+
+The alliance sets which goal the turret aims at and where the robot starts. Apart from alliance and driving style, all four are the same. The **driver** (gamepad 1) runs everything, and the **operator** (gamepad 2) can also adjust the turret aim.
 
 ### Before pressing start (INIT)
 
-1. Press **X for Blue** or **B for Red**. If you skip this, the alliance from the last OpMode is used, and the turret aims at that alliance's goal.
+1. **Pick the right alliance's TeleOp.** The turret aims at that alliance's goal.
 2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be pointing **straight forward** at that moment.
 3. **Robot position:**
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
@@ -159,8 +164,10 @@ All team code is in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`:
 teamcode/
 ├── teleop/
 │   ├── BaseTeleOp.java           shared TeleOp: controls, shooting logic, telemetry
-│   ├── FieldCentricTeleOp.java
-│   └── RobotCentricTeleOp.java
+│   ├── BlueFieldCentricTeleOp.java
+│   ├── BlueRobotCentricTeleOp.java
+│   ├── RedFieldCentricTeleOp.java
+│   └── RedRobotCentricTeleOp.java
 ├── subsystems/
 │   ├── Turret.java               auto-aim, wrap-around, fault protection
 │   ├── Flywheel.java             velocity control, distance table, D-pad speed adjust

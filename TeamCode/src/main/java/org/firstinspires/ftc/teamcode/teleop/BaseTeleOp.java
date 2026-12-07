@@ -20,11 +20,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import java.util.List;
 
 /**
- * Shared TeleOp. FieldCentricTeleOp and RobotCentricTeleOp only pick the drive style;
- * everything else is identical. The driver (gamepad 1) runs everything; the operator
+ * Shared TeleOp. The four Blue/Red, Field/Robot Centric TeleOps only pick the alliance and
+ * the drive style; everything else is identical. The driver (gamepad 1) runs everything; the operator
  * (gamepad 2) can also adjust the turret aim.
- *
- * During INIT:   X = Blue alliance, B = Red alliance
  *
  * Gamepad 1
  *   Left stick          drive / strafe
@@ -47,7 +45,7 @@ import java.util.List;
  * Gamepad 2 (operator)
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
  *
- * The turret always tracks YOUR alliance's goal (picked in INIT), from anywhere on the field.
+ * The turret always tracks this OpMode's alliance goal, from anywhere on the field.
  * The controller rumbles when the flywheel reaches its target speed.
  */
 public abstract class BaseTeleOp extends OpMode {
@@ -91,6 +89,9 @@ public abstract class BaseTeleOp extends OpMode {
     /** true = field-centric driving, false = robot-centric. */
     protected abstract boolean fieldCentric();
 
+    /** Which alliance this OpMode plays for: sets the goal and the start spot. */
+    protected abstract FieldConstants.Alliance alliance();
+
     @Override
     public void init() {
         // Read every sensor on a hub in one go per loop (cache cleared at the top of loop()).
@@ -109,16 +110,14 @@ public abstract class BaseTeleOp extends OpMode {
         turretWasZeroedHere = !OpModeStorage.turretHomed;
         turret = new Turret(hardwareMap, turretWasZeroedHere);
         OpModeStorage.turretHomed = true;
-        // The starting pose is set in start(), once the alliance has been picked
+        OpModeStorage.alliance = alliance();
+        // The starting pose is set in start()
     }
 
     @Override
     public void init_loop() {
-        if (gamepad1.xWasPressed()) OpModeStorage.alliance = FieldConstants.Alliance.BLUE;
-        if (gamepad1.bWasPressed()) OpModeStorage.alliance = FieldConstants.Alliance.RED;
-
         telemetry.addData("Drive", fieldCentric() ? "FIELD-centric" : "ROBOT-centric");
-        telemetry.addData("Alliance", OpModeStorage.alliance + "   (X = Blue, B = Red)");
+        telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addData("Start pose", OpModeStorage.lastPose != null
                 ? "from autonomous" : "alliance start spot (place the robot there!)");
         telemetry.addData("Turret", turretWasZeroedHere
