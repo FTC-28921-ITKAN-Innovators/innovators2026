@@ -15,10 +15,15 @@ public class Flywheel {
 
     public static DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD; // TODO: check spin direction
     public static double TICKS_PER_REV = 28.0;
-    public static double GEAR_RATIO = 1.0;           // flywheel turns per motor turn (TODO if belted)
+    public static double GEAR_RATIO = 1.0;           // flywheel turns per motor turn: direct 1:1
     public static double MAX_MOTOR_RPM = 6000.0;
 
     public static double READY_TOLERANCE_RPM = 100.0;
+    /**
+     * While shooting, this far BELOW target counts as too slow: feeding stops and the
+     * blocker closes. Bigger than READY_TOLERANCE_RPM so it doesn't flicker on and off.
+     */
+    public static double TOO_SLOW_RPM = 150.0;
 
     /** RPM added or removed by each D-pad up / down press, on top of the distance speed. */
     public static double RPM_STEP = 100.0;
@@ -159,6 +164,11 @@ public class Flywheel {
     public boolean atSpeed() {
         return enabled && !encoderFault && targetRpm > 0
                 && Math.abs(currentRpm() - targetRpm) <= READY_TOLERANCE_RPM;
+    }
+
+    /** Spinning, but dropped well below its target (e.g. right after a shot). */
+    public boolean tooSlow() {
+        return enabled && targetRpm > 0 && currentRpm() < targetRpm - TOO_SLOW_RPM;
     }
 
     private static double flywheelRpmToTicksPerSecond(double flywheelRpm) {

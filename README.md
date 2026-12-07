@@ -41,7 +41,7 @@ The alliance sets which goal the turret aims at and where the robot starts. Apar
 | Right bumper (hold) | Precision driving (slow) |
 | **Left trigger** (hold) | Intake |
 | Left bumper (hold) | Outtake (spit balls out) |
-| **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds once the flywheel is at speed **and** the turret is on the goal |
+| **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds once the flywheel is at speed **and** the turret is on the goal. If the flywheel drops more than 150 RPM below its target, feeding stops and the blocker closes until it's back up to speed |
 | A | Flywheel on/off |
 | D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed it picks from the distance to the goal) |
 | B | Reset the flywheel speed adjustment to 0 |

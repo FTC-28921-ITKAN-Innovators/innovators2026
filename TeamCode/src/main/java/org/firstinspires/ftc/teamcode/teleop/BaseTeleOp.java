@@ -31,7 +31,9 @@ import java.util.List;
  *   Left bumper         outtake (hold)
  *   Right bumper        precision driving (hold to slow down)
  *   Right trigger       SHOOT (hold): spins up the flywheel, opens the blocker and
- *                       feeds whenever the flywheel is at speed and the turret is on the goal
+ *                       feeds whenever the flywheel is at speed and the turret is on the goal.
+ *                       If the flywheel drops too slow, feeding stops and the blocker closes
+ *                       until it's back up to speed.
  *   A                   flywheel on/off
  *   D-pad up / down     flywheel speed +/- 100 RPM (on top of the distance-based speed)
  *   B                   reset the flywheel speed adjustment to 0
@@ -57,7 +59,10 @@ public abstract class BaseTeleOp extends OpMode {
     private static final int RUMBLE_MS = 150;
     private static final int AT_SPEED_RUMBLE_MS = 300;
     private static final double AT_SPEED_RUMBLE_COOLDOWN_SEC = 1.0;
-    /** After letting go of shoot, the intake stops first and the blocker closes this much later. */
+    /**
+     * When shooting stops (trigger released, or flywheel too slow) the intake stops first
+     * and the blocker closes this much later, so it never shuts on a ball.
+     */
     private static final double BLOCKER_CLOSE_DELAY_SEC = 0.25;
     /** Hold the right stick button this long to re-zero the turret (prevents accidental clicks). */
     private static final double REZERO_HOLD_SEC = 1.0;
@@ -82,6 +87,8 @@ public abstract class BaseTeleOp extends OpMode {
 
     private boolean wasShooting = false;
     private final ElapsedTime sinceShootReleased = new ElapsedTime();
+    private boolean wasTooSlow = false;
+    private final ElapsedTime sinceTooSlow = new ElapsedTime();
 
     private final ElapsedTime rezeroHeld = new ElapsedTime();
     private boolean rezeroDone = false;
@@ -223,16 +230,27 @@ public abstract class BaseTeleOp extends OpMode {
         flywheel.update(distance);
 
         boolean ready = flywheel.atSpeed() && turret.onTarget();
+        boolean tooSlow = flywheel.tooSlow();
 
         if (!shooting && wasShooting) sinceShootReleased.reset();
         wasShooting = shooting;
+        if (tooSlow && !wasTooSlow) sinceTooSlow.reset();
+        wasTooSlow = tooSlow;
 
         if (shooting) {
-            // Open once ready, then stay open for the rest of this trigger press so
-            // the blocker never snaps shut on a ball if the speed dips between shots
-            if (ready) blocker.open();
-            if (ready && blocker.fullyOpen()) intake.feed();
-            else intake.stop();
+            if (tooSlow) {
+                // Flywheel dropped too far (e.g. after a shot): stop feeding right away,
+                // then close the blocker once any ball in the gap has cleared. It opens
+                // again as soon as the flywheel is back up to speed.
+                intake.stop();
+                if (blocker.isOpen() && sinceTooSlow.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
+                    blocker.close();
+                }
+            } else {
+                if (ready) blocker.open();
+                if (ready && blocker.fullyOpen()) intake.feed();
+                else intake.stop();
+            }
         } else if (blocker.isOpen()) {
             // Just let go of shoot: stop pushing first, close once the last ball is clear
             intake.stop();
