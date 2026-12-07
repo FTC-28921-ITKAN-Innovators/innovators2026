@@ -21,10 +21,12 @@ import java.util.OptionalDouble;
 /**
  * Robot constants for Pedro Pathing 3.
  *
- * Every block below is a placeholder. Fill them in with AutoTune:
+ * The Pinpoint block holds the measured robot v9-solar values (in millimetres). The other blocks
+ * are placeholders. Fill them in with AutoTune:
  *   1. Deploy the code, connect to the robot's Wi-Fi, open http://192.168.43.1:10158
  *   2. Run the Mecanum, then Pinpoint, then Foresight procedures (see Tuning.java)
  *   3. Each procedure's Java tab gives you a block: paste it over the matching one here.
+ *      Replace the WHOLE block, unit lines included: the tuners work in inches.
  */
 public class Constants {
 
@@ -51,16 +53,17 @@ public class Constants {
                 c.name.set("pinpoint");
 
                 // SWYFT linear odometry pods are not a built-in Pinpoint pod type.
-                // SWYFT's value: 4096 PPR / (38 mm * pi) = 34.31 ticks per mm.
+                // SWYFT's value: 4096 PPR / (38 mm * pi) = 34.311 ticks per mm.
                 c.encoderResolutionUnit.set(DistanceUnit.MM);
-                c.ticksPerUnit.set(OptionalDouble.of(34.31));
+                c.ticksPerUnit.set(OptionalDouble.of(34.311));
 
-                // TODO: directions and offsets (inches) from the Pinpoint AutoTune
-                //       (choose "Custom" pod type there).
+                // Robot v9-solar: pod directions and offsets, in millimetres (goBILDA convention).
+                // Check on the robot (README checklist) that the sign and directions are right.
+                c.offsetUnits.set(DistanceUnit.MM);
                 c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
                 c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-                c.xPodOffset.set(0.0);
-                c.yPodOffset.set(0.0);
+                c.xPodOffset.set(142.25);   // forward (X) pod: 142.25 mm to the SIDE of centre, left = +
+                c.yPodOffset.set(0.0);      // strafe (Y) pod: 0 mm forward of centre, forward = +
             }
     );
 

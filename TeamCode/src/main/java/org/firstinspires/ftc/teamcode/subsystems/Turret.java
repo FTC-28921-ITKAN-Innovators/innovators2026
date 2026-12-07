@@ -51,8 +51,8 @@ public class Turret {
     public static double MIN_ANGLE = -180.0;
     public static double MAX_ANGLE = 180.0;
 
-    /** Turret pivot position relative to robot center, inches (forward, left). */
-    public static double PIVOT_FORWARD_IN = 0.0;
+    /** Turret pivot position relative to robot center, inches (forward, left). Robot v9-solar: 47.9 mm forward, 0 left. */
+    public static double PIVOT_FORWARD_IN = 47.9 / 25.4;
     public static double PIVOT_LEFT_IN = 0.0;
 
     // ---- Controller (TODO: tune) ----

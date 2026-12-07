@@ -98,7 +98,7 @@ Shots come from a **physics model of the shooter**, so there's no distance table
 - **Only shoots when it can score:** it won't feed outside the table's distances (closer than 31 in is too close to the HIVE: the ball can't get into the mouth), or while the flywheel's actual speed is outside the scoring band. Feeding starts once the speed is 20 rpm inside the band (`WINDOW_MARGIN_RPM`) and stops as soon as it leaves it. The driver's D-pad adjustment moves the band along with the target. Telemetry shows why it isn't shooting.
 
 To change the shooter or recalibrate:
-1. Open the web app and enter the real geometry: launch angle, exit height (ball centre as it leaves the rollers), ball.
+1. Open the web app. It opens on **test settings** (an undershooter, where the ball goes under the flywheel and leaves with topspin, at 70°, which is 20° from vertical). Those are for trying ideas only: press *Use the robot's table settings* before making tables for the robot. Then enter the real geometry: launch angle, flywheel centre height (floor to the middle of the flywheel axle), squeeze, ball. Only the shooter type and the other side are guarded: with anything but the robot's shooter, copied tables start with a line that stops them compiling.
 2. Take test shots from a few distances. At each one, find the slowest and fastest RPM that go in, and enter the RPM halfway between them under *Calibrate*. Then press *Use average efficiency*.
 3. Press *Copy ShotTable.java* and replace the whole `ShotTable.java` with it. Do the same with *Copy MovingShotTable.java*. Rebuild and deploy.
 
@@ -107,12 +107,13 @@ To change the shooter or recalibrate:
 | Effect | In the model? | Notes |
 |---|---|---|
 | Gravity and air drag | Yes | Drag coefficient 0.47 (smooth sphere) |
-| **Spin and Magnus lift** | Yes | The flywheel surface moves about 3× faster than the counter rollers, so the ball leaves with about 900 rpm of **backspin** (flywheel under the ball). Lift is square to the ball's path and slowly fades (*Spin decay*). On this steep 66° shot it pushes the ball back while it rises, so far shots need about 75 rpm **more** |
+| **Spin and Magnus lift** | Yes | The flywheel surface moves about 3× faster than the counter rollers, so the ball leaves with about 900 rpm of **backspin** (flywheel under the ball). Lift is square to the ball's path and slowly fades (*Spin decay*). On this steep 66° shot it pushes the ball back while it rises, so far shots need about 75 rpm **more**. The web app can also model an undershooter (the ball goes under the flywheel and leaves with **topspin**, so lift pushes it down) and a fixed hood instead of counter rollers (the hood doesn't move, so the ball leaves rolling at half the flywheel's surface speed). The robot's tables use the robot's own shooter |
 | Robot velocity (shoot on the move) | Yes | Full 3D flight, with drag on the ball's real speed through the air |
 | Robot acceleration during the shooting delay | Yes (robot code) | Speed at release = speed now + acceleration × 0.1 s, stopping at zero when braking |
 | **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 280–370 rpm with the placeholder inertia. The table shows how long the motor takes to get back into the band (full-power estimate; the hub's speed control is slower). The robot itself waits for the band, so it can't fire early |
 | Ball size, ball-to-lip clearance, angle into the cell | Yes | Ball radius kept clear of both lips and the side walls |
-| Wheel growth at speed, exit point offset by ball size | No | Covered by calibrating efficiency and measuring the real exit height |
+| Where the ball leaves the wheel | Height: yes. Front-to-back: no | You enter the flywheel centre height; the app adds the wheel and ball radius (minus half the *Squeeze*) at right angles to the launch direction: above the axle on the robot's shooter, below it on an undershooter. The front-to-back part of that offset (about 2.5 in) and the distance from the axle to the turret pivot are not modelled |
+| Wheel growth at speed | No | Covered by calibrating efficiency |
 | Bounces off the lips or back wall | No | A ball that would hit a lip counts as a miss |
 | Air density, ball wear, battery sag during a burst | No | Recalibrate efficiency if shots drift |
 
@@ -185,7 +186,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 **2. Pedro Pathing (AutoTune)**
 - Connect to the robot's Wi-Fi, open `http://192.168.43.1:10158`, and run the tuners. See the [Pedro docs](https://pedropathing.com/docs/pathing/installation).
 - [ ] Mecanum tuner.
-- [ ] Pinpoint tuner: pod type **Custom** (Swyft pods), pod offsets, pod directions.
+- [ ] Pinpoint pods are set from robot v9-solar in `pedro/Constants.java`: forward pod offset (X) 142.25 mm, strafe pod offset (Y) 0 mm, 34.311 ticks per mm, both pods FORWARD. The X offset is how far the forward pod sits to the **side** of the centre (left = +), not forward. **Check them on the robot:** push it forward 48 in and X should read about +48 with Y about 0; push it left and Y should go up; spin it 360° on the spot and X and Y should stay within about 0.5 in. A wrong sign shows up as the position drifting about 16 in every quarter turn. If it fails, run the Pinpoint tuner (pod type **Custom**) and paste its whole block, unit lines included.
 - [ ] Foresight tuner (path following, used by auto-hold).
 
 **3. Turret** (`subsystems/Turret.java`)
@@ -193,12 +194,12 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] `STALL_DEADBAND`: the smallest power that just starts the turret moving.
 - [ ] `KP`, `KD`, `KS`: aims quickly without overshooting.
 - [ ] `ROBOT_TURN_FF`: stays on the goal while the robot spins. Lower it if it overshoots.
-- [ ] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center.
+- [x] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center. Set from robot v9-solar: 47.9 mm (1.89 in) forward, 0 left.
 
 **4. Shooter**
 - [ ] **Shot table** (see [How shots are worked out](#how-shots-are-worked-out)):
   - Launch angle is set to **66.0°**, which is **assumed**. CAD shows a line at 24.01° from horizontal, and the ball leaves at right angles to the line through the flywheel and counter roller axles. Check that the 24° line is that one, and check the angle against slow-motion video of a real shot. A real 24° launch could not reach the raised cell from anywhere on the field.
-  - In the web app, set the real exit height and weigh a ball.
+  - In the web app, set the real flywheel centre height (floor to the middle of the flywheel axle) and squeeze, and weigh a ball.
   - Calibrate the efficiency from test shots, then paste the new `ShotTable.java`. The table in the repo now uses **placeholder geometry**.
 - [ ] `ShotCalculator.java`: `LATENCY_SEC`, `MAX_ACCEL_IN_PER_SEC2` and `TOP_SPEED_IN_PER_SEC` (shoot on the move; keep the top speed the same as the web app's). `Flywheel.java`: `WINDOW_MARGIN_RPM`.
 - [ ] In the web app: the flywheel's spinning inertia (wheels, hub and anything else on that shaft) and the robot's real top speed after the Pedro tune.

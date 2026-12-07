@@ -31,7 +31,9 @@ legend{font-weight:750;padding:0 4px}
 label{display:grid;grid-template-columns:1fr 112px;align-items:center;gap:8px;margin-top:8px;font-size:15px}
 input,button{font:inherit;font-size:16px}
 input[type=number]{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
-input:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+select{font:inherit;font-size:16px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+label.pick{grid-template-columns:1fr}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:650}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button:active{transform:scale(.97)}
@@ -143,34 +145,54 @@ const VC = (HV.V0 + HV.V1) / 2, SC = HV.U1 * CU - VC * SU;  // mouth centre is S
 const LIP = 0.004;   // extra lip clearance (m): the arc curves toward the lower lip on steep, close shots
 const KQ = HV.U1 / CU - SC;   // the mouth plane is where x - (y - PZ)·tan30 = d - KQ
 const FIELDS = [
-  ['Shooter', [['angle','Launch angle (°)',65.99,0.1],['exitH','Exit height (in)',14,0.5],['maxEntry','Max angle into the cell (°)',60,1]]],
+  ['Shooter', [['angle','Launch angle from horizontal (°)',70,0.1],['axleH','Flywheel centre height from the ground (in)',14,0.5],['maxEntry','Max angle into the cell (°)',60,1]]],
   ['Rollers', [['fd','Flywheel diameter (mm)',72,1],['rd','Counter roller diameter (mm)',16,1],['fp','Flywheel pulley (T)',50,1],['rp','Roller pulley (T)',35,1],['eff','Exit efficiency',0.85,0.01],['maxRpm','Max usable rpm',5100,100]]],
-  ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01],['magnus','Spin lift strength (0 = off)',1,0.1],['spinDecay','Spin decay (per s)',0.3,0.05]]],
+  ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01],['squeeze','Squeeze: how much the wheels squash the ball (in)',0.25,0.05],['magnus','Spin lift strength (0 = off)',1,0.1],['spinDecay','Spin decay (per s)',0.3,0.05]]],
   ['Flywheel', [['inertia','Spinning inertia (g·cm²)',650,10],['motorFree','Motor free speed (rpm)',6000,100],['stallNm','Motor stall torque (N·m)',0.144,0.005],['volts','Battery (V)',12.5,0.1]]],
   ['Robot', [['robotLb','Robot weight (lb)',20,0.5],['topSpeed','Top speed (in/s)',73,1],['maxAccel','Max acceleration (in/s²)',100,5]]],
   ['Steady RPM', [['use','Share of each window used (%)',50,5]]],
   ['Table', [['dMin','From (in)',24,1],['dMax','To (in)',110,1],['step','Export step (in)',2,1]]]
 ];
+// Choices shown as dropdowns in the Shooter box: [id, label, [[value, text], ...], default]
+const PICKS = [
+  ['shooterType', 'Shooter type', [['under', 'Undershooter: ball goes under the flywheel (topspin)'], ['over', 'Flywheel under the ball (backspin), like the robot now']], 'under'],
+  ['otherSide', 'Other side of the ball', [['hood', 'Fixed hood (the ball rolls along it)'], ['rollers', 'Counter rollers (sizes in the Rollers box)']], 'hood']
+];
+// The settings the robot’s lookup tables in the repo were made with
+const ROBOT = { shooterType: 'over', otherSide: 'rollers', angle: 65.99 }, ROBOT_EXIT_IN = 14;
+// The guard is about the shooter's TYPE. The angle, heights and other measured inputs may change.
+const isRobot = p => p.shooterType === ROBOT.shooterType && p.otherSide === ROBOT.otherSide;
+// The ball's centre sits on the line from the flywheel axle through the contact point, at right angles
+// to the launch direction: above the axle when the flywheel is under the ball, below it for an undershooter.
+const ballOffsetIn = p => p.fd / 2 / 25.4 + p.ballD / 2 - p.squeeze / 2;
+const exitOf = p => Math.max(0, p.axleH + (p.shooterType === 'under' ? -1 : 1) * ballOffsetIn(p) * Math.cos(p.angle * Math.PI / 180));
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
-const saved = store.get('shotcalc5') || {};
+const saved = store.get('shotcalc7') || {};
 
-$('ctl').innerHTML = FIELDS.map(([name, list]) => `<fieldset><legend>${name}</legend>` + (name === 'Table' ? '<p class="note">The field is 144 in square with the HIVE in the middle, so the turret gets no more than about 90 in from the cell. 110 in leaves some margin.</p>' : '') +
+$('ctl').innerHTML = FIELDS.map(([name, list]) => `<fieldset><legend>${name}</legend>` +
+  (name === 'Shooter' ? '<p id="modeNote" class="note" role="status"></p><div class="row"><button id="robotSet">Use the robot’s table settings</button></div>' +
+    PICKS.map(([id, lab, opts, def]) => `<label class="pick" for="${id}">${lab}<select id="${id}">` + opts.map(([v, t]) => `<option value="${v}"${(saved[id] ?? def) === v ? ' selected' : ''}>${t}</option>`).join('') + '</select></label>').join('') : '') +
+  (name === 'Table' ? '<p class="note">The field is 144 in square with the HIVE in the middle, so the turret gets no more than about 90 in from the cell. 110 in leaves some margin.</p>' : '') +
   list.map(([id, lab, def, st]) => `<label for="${id}">${lab}<input type="number" id="${id}" step="${st}" value="${saved[id] ?? def}"></label>`).join('') +
   (name === 'Ball' ? '<div class="row"><button data-ball="2.8" data-mass="25">Pollen</button><button data-ball="3.6" data-mass="41">Nectar</button></div>' : '') +
-  (name === 'Shooter' ? '<p class="note">The ball leaves at right angles to the line through the flywheel axle and the counter roller it last touches. If CAD shows that line at 24° from horizontal, the launch angle is 90 − 24 = 66°.</p>' : '') +
+  (name === 'Shooter' ? '<p class="note">Launch angle: the direction the ball leaves in, measured up from horizontal. On the robot’s current shooter the ball leaves at right angles to the line through the flywheel axle and the counter roller it last touches; CAD shows that line at 24°, so 90 − 24 = 66°. An undershooter set 20° from vertical launches at 90 − 20 = 70°. Flywheel centre height: floor to the middle of the flywheel axle.</p><p id="exitOut" class="note"></p>' : '') +
   (name === 'Steady RPM' ? '<p class="note">0 = always the middle of the window (safest, RPM changes most). Higher keeps the RPM steadier but shoots closer to the lips.</p>' : '') +
-  (name === 'Table' ? '<div class="row"><button id="reset">Reset to defaults</button></div>' : '') + '</fieldset>').join('');
+  (name === 'Table' ? '<div class="row"><button id="reset">Reset to test defaults</button></div>' : '') + '</fieldset>').join('');
 
 // Inputs, kept inside sane ranges so a typo can't freeze or break the page
-const LIMITS = { angle: [5, 85], exitH: [0, 60], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], magnus: [-3, 3], spinDecay: [0, 5], inertia: [10, 100000], motorFree: [100, 20000], stallNm: [0.001, 10], volts: [6, 15], robotLb: [1, 60], topSpeed: [0, 200], maxAccel: [1, 2000], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
-function P() { const p = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => { const v = parseFloat($(id).value) || 0, L = LIMITS[id]; p[id] = L ? Math.min(L[1], Math.max(L[0], v)) : v; })); return p; }
-function rpmPerMps(p) { const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp); return 60 / (2 * Math.PI) / (p.eff * (rf + rr) / 2); }
+const LIMITS = { angle: [5, 85], axleH: [0, 60], squeeze: [0, 2], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], magnus: [-3, 3], spinDecay: [0, 5], inertia: [10, 100000], motorFree: [100, 20000], stallNm: [0.001, 10], volts: [6, 15], robotLb: [1, 60], topSpeed: [0, 200], maxAccel: [1, 2000], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
+function P() { const p = {}; PICKS.forEach(([id]) => p[id] = $(id).value); FIELDS.forEach(([, l]) => l.forEach(([id]) => { const v = parseFloat($(id).value) || 0, L = LIMITS[id]; p[id] = L ? Math.min(L[1], Math.max(L[0], v)) : v; })); p.exitH = exitOf(p); return p; }
+// Surface radius of the other side of the ball, as seen from the flywheel shaft: a fixed hood doesn't move (0)
+const otherR = p => p.otherSide === 'hood' ? 0 : p.rd / 2000 * (p.fp / p.rp);
+function rpmPerMps(p) { const rf = p.fd / 2000, rr = otherR(p); return 60 / (2 * Math.PI) / (p.eff * (rf + rr) / 2); }
 const dragK = p => { const r = p.ballD * IN / 2; return 0.5 * 1.2 * p.cd * Math.PI * r * r / Math.max(p.mass / 1000, 1e-6); };
-// SPIN. The flywheel surface moves faster than the counter rollers, so the ball leaves spinning:
-// spin = efficiency x (flywheel surface speed - roller surface speed) / ball diameter. The flywheel
-// is UNDER the ball, so that is backspin (+), and Magnus lift pushes the ball up, square to its path.
-const spinPerSpeed = p => { const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp); return 2 * (rf - rr) / ((rf + rr) * p.ballD * IN); };   // rad/s per m/s of exit speed
+// SPIN. The flywheel surface moves faster than the other side (counter rollers, or a fixed hood that
+// doesn't move at all), so the ball leaves spinning:
+// spin = efficiency x (flywheel surface speed - other side's surface speed) / ball diameter.
+// Flywheel UNDER the ball: backspin (+), Magnus lift pushes the ball up, square to its path.
+// Undershooter (ball goes UNDER the flywheel): topspin (-), Magnus pushes the ball down.
+const spinPerSpeed = p => { const rf = p.fd / 2000, rr = otherR(p); return (p.shooterType === 'under' ? -1 : 1) * 2 * (rf - rr) / ((rf + rr) * p.ballD * IN); };   // rad/s per m/s of exit speed
 const liftK = p => { const r = p.ballD * IN / 2; return 0.5 * 1.2 * Math.PI * r * r / Math.max(p.mass / 1000, 1e-6) * p.magnus; };
 // lift coefficient from the spin ratio S = r x spin / speed (saturating fit for a smooth ball: 0.27 at S = 0.6)
 const liftC = (p, w, v) => { const S = p.ballD * IN / 2 * w / Math.max(v, 1e-6); return S / (2 * Math.abs(S) + 1); };
@@ -396,7 +418,7 @@ const moveGrid = p => { const top = Math.min(90, Math.max(15, Math.ceil(p.topSpe
 function fly3(p, s, psi, vr, vt, d) {
   const k = dragK(p), a = p.angle * Math.PI / 180, ca = Math.cos(a), Q = d - KQ;
   let x = 0, y = 0, z = p.exitH * IN, ux = s * ca * Math.cos(psi) + vr, uy = s * ca * Math.sin(psi) + vt, uz = s * Math.sin(a), t = 0, q = x - (z - HV.PZ) * TN;
-  // backspin about the turret's sideways axis: unit spin axis (sin psi, -cos psi, 0); lift along (axis x velocity)
+  // spin about the turret's sideways axis (backspin +, topspin -): unit spin axis (sin psi, -cos psi, 0); lift along (axis x velocity)
   const kl = liftK(p), sx = Math.sin(psi), cx = Math.cos(psi); let w = s * spinPerSpeed(p);
   while (t < 4 && z >= 0) {
     const sp = Math.sqrt(ux * ux + uy * uy + uz * uz), cl = kl * liftC(p, w, sp), nx = x + ux * DT, ny = y + uy * DT, nz = z + uz * DT;
@@ -443,7 +465,10 @@ function solveMove(p, d, vr, vt, lvTarget) {
   return { s, psi: R.L.psi, lo: edge(-1), hi: edge(1), t: R.L.c.t, ang: R.J.ang };
 }
 // One grid of corrections against the standing shot: the robot adds these to the standing table.
-function buildMoving(p, rows) {
+// The grid takes several seconds, so it is a generator: the page works through it in small slices
+// (see update) and stays responsive. buildMoving runs it all at once.
+function buildMoving(p, rows) { const it = movingSteps(p, rows); let r; while (!(r = it.next()).done); return r.value; }
+function* movingSteps(p, rows) {
   const perM = rpmPerMps(p), share = Math.min(100, Math.max(0, p.use)) / 200, best = bestRun();
   if (!best.length) return null;
   const d0 = best[0].d, d1 = best[best.length - 1].d, ds = []; for (let d = d0; d < d1; d += 6) ds.push(d); ds.push(d1);
@@ -451,11 +476,12 @@ function buildMoving(p, rows) {
   for (const d of ds) { const r = rows.find(q => q.d === d);
     for (const vr of grid.vr) for (const vt of grid.vt) {
       const m = r && solveMove(p, d * IN, vr * IN, vt * IN, VC + r.miss * IN);
-      if (!m) { cells.push(null); continue; }
+      if (!m) { cells.push(null); yield; continue; }
       const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, rpm = Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM));
       // standing still is the standing table itself: no change at all (the band edges are only found to ~10 rpm here)
       const still = vr === 0 && vt === 0;
       cells.push({ d, vr, vt, rpm, lo: m.lo * perM, hi: m.hi * perM, lead: m.psi * 180 / Math.PI, t: m.t, dRpm: still ? 0 : rpm - r.rpm, dLo: still ? 0 : m.lo * perM - r.lo, dHi: still ? 0 : m.hi * perM - r.hi });
+      yield;
     } }
   return { ds, cells, vr: grid.vr, vt: grid.vt };
 }
@@ -482,7 +508,7 @@ function bestRun() {
 function compareAngles() {
   const now = p.angle, out = [];
   for (let a = 30; a <= 70; a += 5) {
-    const q = { ...p, angle: a }, rs = buildTable(q); let best = [], run = [];
+    const q = { ...p, angle: a }; q.exitH = exitOf(q); const rs = buildTable(q); let best = [], run = [];
     rs.forEach(r => { if (r.problem) { if (run.length > best.length) best = run; run = []; } else run.push(r); }); if (run.length > best.length) best = run;
     const lo = best.length ? Math.min(...best.map(r => r.rpm)) : NaN, hi = best.length ? Math.max(...best.map(r => r.rpm)) : NaN;
     out.push(`<tr${a === Math.round(now) ? ' style="font-weight:700"' : ''}><td>${a}</td><td>${best.length ? `${best[0].d}–${best[best.length - 1].d}` : 'none'}</td><td>${best.length ? `${f1(lo)}–${f1(hi)}` : '–'}</td><td>${f1(hi - lo)}</td></tr>`);
@@ -498,7 +524,7 @@ function javaMoving(M) {
 
 /**
  * GENERATED by the shot calculator web app (tools/shot-calculator/index.html), same inputs as
- * ShotTable. Don't edit by hand.
+ * ShotTable (launch ${p.angle.toFixed(1)} deg, ${p.shooterType === 'under' ? 'undershooter' : 'flywheel under the ball'}, ${p.otherSide === 'hood' ? 'fixed hood' : 'counter rollers'}). Don't edit by hand.
  *
  * Shoot on the move, solved exactly offline: a 3D flight in which the ball leaves with the launch
  * velocity plus the robot's velocity, with drag and spin lift on that real speed. Speeds every
@@ -560,11 +586,11 @@ function javaFile() {
  * Don't edit the numbers by hand: change the inputs in the web app, then paste the new file.
  *
  * Target: the raised HIVE cell's mouth (BIOBUZZ field CAD), facing the robot.
- * Inputs: launch ${p.angle.toFixed(1)} deg, exit height ${p.exitH.toFixed(1)} in, max ${p.maxEntry.toFixed(0)} deg into the cell,
- *         flywheel ${p.fd} mm + ${p.rd} mm rollers (${p.fp}T/${p.rp}T), efficiency ${p.eff.toFixed(2)},
+ * Inputs: launch ${p.angle.toFixed(1)} deg, exit height ${p.exitH.toFixed(1)} in${p.axleH != null ? ` (flywheel centre ${p.axleH.toFixed(1)} in)` : ''}, max ${p.maxEntry.toFixed(0)} deg into the cell,
+ *         flywheel ${p.fd} mm + ${p.otherSide === 'hood' ? 'fixed hood' : `${p.rd} mm rollers (${p.fp}T/${p.rp}T)`}, efficiency ${p.eff.toFixed(2)},
  *         ball ${p.ballD.toFixed(2)} in / ${p.mass} g, drag coefficient ${p.cd.toFixed(2)}, max usable ${p.maxRpm} rpm,
  *         ${p.use.toFixed(0)}% of each scoring window used to keep the RPM steady.
- * Spin: flywheel under the ball (backspin), Magnus lift x${p.magnus.toFixed(2)}, spin decay ${p.spinDecay.toFixed(2)} per second.
+ * Spin: ${p.shooterType === 'under' ? 'undershooter, ball goes under the flywheel (topspin)' : 'flywheel under the ball (backspin)'}, ${p.otherSide === 'hood' ? 'fixed hood' : 'counter rollers'}, Magnus lift x${p.magnus.toFixed(2)}, spin decay ${p.spinDecay.toFixed(2)} per second.
  * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
  * (calibrate from test shots) and ball mass are assumptions.
  */
@@ -600,7 +626,7 @@ public final class ShotTable {
 
 let cal = store.get('shotcalc3-cal') || [{ d: 72, rpm: 3000 }, { d: 120, rpm: 3300 }];
 function drawCal() {
-  const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp), effs = [];
+  const rf = p.fd / 2000, rr = otherR(p), effs = [];
   $('calRows').innerHTML = cal.map((c, i) => {
     const need = lookup(rows, c.d, 'vc'), ideal = c.rpm * 2 * Math.PI / 60 * (rf + rr) / 2, e = need / ideal;
     if (Number.isFinite(e) && rows.some(r => !r.problem && !r.capped && Math.abs(r.d - c.d) < 1)) effs.push(e);
@@ -613,7 +639,7 @@ function drawCal() {
 
 function update() {
   p = P(); rows = buildTable(p);
-  if (!rows.length) { $('status').textContent = '"From" must be smaller than "To" in the Table settings.'; $('status').style.color = 'var(--red)'; $('java').textContent = '// Fix the Table settings first.'; return; }
+  if (!rows.length) { $('status').textContent = '"From" must be smaller than "To" in the Table settings.'; $('status').style.color = 'var(--red)'; $('java').textContent = '// Fix the Table settings first.'; ++moveJob; $('javaMove').textContent = '// Fix the Table settings first.'; return; }
   const d = Math.min(rows[rows.length - 1].d, Math.max(rows[0].d, +$('dist').value)), r = rows.find(r => r.d === d);
   $('dist').min = rows[0].d; $('dist').max = rows[rows.length - 1].d; $('dist').value = d; $('distOut').textContent = `${d} in`;
   const good = r && !r.problem;
@@ -627,12 +653,24 @@ function update() {
   } else $('spread').textContent = '';
   $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="6">${r.problem}</td></tr>`
     : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td><td>${f1(r.drop)}</td><td>${r.back === 0 ? 'stays in' : Number.isFinite(r.back) ? f1(r.back, 2) : 'never'}</td></tr>`).join('');
-  $('java').textContent = javaFile(); $('angTbl').hidden = true;
-  // the moving grid takes about half a second: do it after this frame is drawn, and only the latest request
-  const job = ++moveJob; $('javaMove').textContent = 'Calculating…';
-  setTimeout(() => { if (job === moveJob) $('javaMove').textContent = javaMoving(buildMoving(p, rows)); }, 30);
+  const robot = isRobot(p), guard = robot ? '' : 'TEST_SETTINGS_DO_NOT_PASTE_INTO_THE_ROBOT;   // made with test settings, not the robot’s shooter\n';
+  const same = Math.abs(p.angle - ROBOT.angle) < 0.05 && Math.abs(p.exitH - ROBOT_EXIT_IN) < 0.05;
+  $('modeNote').innerHTML = robot ? 'The robot’s shooter: flywheel under the ball, counter rollers.' + (same ? ' Same angle and height as the robot’s tables (' + ROBOT.angle + '°, ball leaving at ' + ROBOT_EXIT_IN + ' in).' : ' The angle or height is not what the robot’s tables used (' + ROBOT.angle + '°, ball leaving at ' + ROBOT_EXIT_IN + ' in). Fine if you measured it.')
+    : '<strong>Test settings</strong> (' + (p.shooterType === 'under' ? 'undershooter' : 'flywheel under the ball') + ', ' + (p.otherSide === 'hood' ? 'fixed hood' : 'counter rollers') + ', ' + p.angle + '°). The robot’s tables were made with its own shooter: flywheel under the ball, counter rollers, ' + ROBOT.angle + '°. Copied tables start with a line that stops them compiling.';
+  $('modeNote').style.color = robot ? '' : 'var(--red)';
+  $('exitOut').textContent = `The ball’s centre leaves at ${f1(p.exitH, 1)} in: ${f1(Math.abs(p.exitH - p.axleH), 1)} in ${p.exitH >= p.axleH ? 'above' : 'below'} the flywheel centre.`;
+  $('java').textContent = guard + javaFile(); $('angTbl').hidden = true;
+  // the moving grid takes several seconds: work through it in slices after this frame is drawn, latest request only
+  const job = ++moveJob, steps = movingSteps(p, rows); $('javaMove').textContent = 'Calculating…';
+  const slice = () => {   // about 25 ms of work at a time; a newer update() stops this one
+    if (job !== moveJob) return;
+    const t0 = performance.now(); let r;
+    while (!(r = steps.next()).done) if (performance.now() - t0 > 25) { setTimeout(slice, 0); return; }
+    $('javaMove').textContent = guard + javaMoving(r.value);
+  };
+  setTimeout(slice, 30);
   drawSide(); drawCurve(); drawTop(); drawCal(); drawSpeeds();
-  const sv = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => sv[id] = $(id).value)); store.set('shotcalc5', sv);
+  const sv = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => sv[id] = $(id).value)); PICKS.forEach(([id]) => sv[id] = $(id).value); store.set('shotcalc7', sv);
 }
 
 let queued = false, moveJob = 0;
@@ -649,7 +687,10 @@ document.addEventListener('click', e => {
   else if (b.id === 'calAdd') { cal.push({ d: +$('dist').value, rpm: Math.round(lookup(rows, +$('dist').value, 'mid')) || 3000 }); store.set('shotcalc3-cal', cal); drawCal(); }
   else if (b.id === 'calUse') { const a = parseFloat(b.dataset.avg); if (Number.isFinite(a)) { $('eff').value = a.toFixed(3); later(); } }
   else if (b.id === 'angles') compareAngles();
-  else if (b.id === 'reset') { FIELDS.forEach(([, l]) => l.forEach(([id, , def]) => $(id).value = def)); later(); }
+  else if (b.id === 'reset') { FIELDS.forEach(([, l]) => l.forEach(([id, , def]) => $(id).value = def)); PICKS.forEach(([id, , , def]) => $(id).value = def); later(); }
+  else if (b.id === 'robotSet') {   // every input but efficiency back to its default, then the robot's shooter, with the axle placed so the ball leaves at 14 in
+    FIELDS.forEach(([, l]) => l.forEach(([id, , def]) => { if (id !== 'eff') $(id).value = def; })); Object.entries(ROBOT).forEach(([id, v]) => $(id).value = v);   // keeps a calibrated efficiency
+    const q = P(); $('axleH').value = (ROBOT_EXIT_IN - ballOffsetIn(q) * Math.cos(ROBOT.angle * Math.PI / 180)).toFixed(4); later(); }
   else if (b.id === 'copyMove') { navigator.clipboard.writeText($('javaMove').textContent).then(() => $('copiedMove').textContent = 'Copied.', () => $('copiedMove').textContent = 'Copy blocked: select the text below instead.'); }
   else if (b.id === 'copy') { navigator.clipboard.writeText($('java').textContent).then(() => $('copied').textContent = 'Copied.', () => $('copied').textContent = 'Copy blocked: select the text below instead.'); }
 });
