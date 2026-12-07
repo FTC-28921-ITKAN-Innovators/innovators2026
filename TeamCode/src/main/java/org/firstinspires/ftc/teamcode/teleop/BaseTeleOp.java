@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.FieldConstants;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.shooting.ShotCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
@@ -31,9 +32,11 @@ import java.util.List;
  *   Left bumper         outtake (hold)
  *   Right bumper        precision driving (hold to slow down)
  *   Right trigger       SHOOT (hold): spins up the flywheel, opens the blocker and
- *                       feeds whenever the flywheel is at speed and the turret is on the goal.
- *                       If the flywheel drops too slow, feeding stops and the blocker closes
- *                       until it's back up to speed.
+ *                       feeds only when the shot can go in: the flywheel's actual speed is
+ *                       inside the band that scores from here, and the turret is on target.
+ *                       If the speed leaves that band (too slow after a shot, or too fast),
+ *                       or the shot isn't possible (too close to the HIVE, too far, moving
+ *                       in a way that can't score), feeding stops and the blocker closes.
  *   A                   flywheel on/off
  *   D-pad up / down     flywheel speed +/- 100 RPM (on top of the distance-based speed)
  *   B                   reset the flywheel speed adjustment to 0
@@ -48,7 +51,7 @@ import java.util.List;
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
  *
  * The turret always tracks this OpMode's alliance goal, from anywhere on the field.
- * The controller rumbles when the flywheel reaches its target speed.
+ * The controller rumbles when the flywheel gets inside the band that scores.
  */
 public abstract class BaseTeleOp extends OpMode {
 
@@ -60,7 +63,7 @@ public abstract class BaseTeleOp extends OpMode {
     private static final int AT_SPEED_RUMBLE_MS = 300;
     private static final double AT_SPEED_RUMBLE_COOLDOWN_SEC = 1.0;
     /**
-     * When shooting stops (trigger released, or flywheel too slow) the intake stops first
+     * When shooting stops (trigger released, or the shot can't go in) the intake stops first
      * and the blocker closes this much later, so it never shuts on a ball.
      */
     private static final double BLOCKER_CLOSE_DELAY_SEC = 0.25;
@@ -77,6 +80,7 @@ public abstract class BaseTeleOp extends OpMode {
     private Flywheel flywheel;
     private Blocker blocker;
     private Flower flower;
+    private ShotCalculator shotCalculator;
 
     private boolean autoHold = START_AUTO_HOLD;
     private double driverForward = 0.0;
@@ -87,8 +91,9 @@ public abstract class BaseTeleOp extends OpMode {
 
     private boolean wasShooting = false;
     private final ElapsedTime sinceShootReleased = new ElapsedTime();
-    private boolean wasTooSlow = false;
-    private final ElapsedTime sinceTooSlow = new ElapsedTime();
+    private boolean wasHeld = false;
+    private boolean feeding = false;
+    private final ElapsedTime sinceHeld = new ElapsedTime();
 
     private final ElapsedTime rezeroHeld = new ElapsedTime();
     private boolean rezeroDone = false;
@@ -113,6 +118,7 @@ public abstract class BaseTeleOp extends OpMode {
         flywheel = new Flywheel(hardwareMap);
         blocker = new Blocker(hardwareMap);
         flower = new Flower(hardwareMap);
+        shotCalculator = new ShotCalculator();   // reads the generated ShotTable, no physics
 
         turretWasZeroedHere = !OpModeStorage.turretHomed;
         turret = new Turret(hardwareMap, turretWasZeroedHere);
@@ -158,15 +164,16 @@ public abstract class BaseTeleOp extends OpMode {
         follower.update();
         Pose pose = follower.pose();
 
-        // Always our own alliance's goal, wherever the robot is on the field
+        // Always our own alliance's goal, wherever the robot is on the field. The shot
+        // calculator gives the flywheel speed and where to aim (leading the goal when moving).
         Pose goal = FieldConstants.goalFor(OpModeStorage.alliance);
-        double distance = Turret.distanceToGoal(pose, goal);
+        ShotCalculator.Solution shot = shotCalculator.solve(pose, goal);
 
-        turret.update(pose, follower.velocity().omega, goal);
-        runShooterAndIntake(distance);
-        rumbleWhenAtSpeed();
+        turret.update(pose, follower.velocity().omega, shot.aimPoint);
+        runShooterAndIntake(shot);
+        rumbleWhenReady(shot);
 
-        addTelemetry(pose, distance);
+        addTelemetry(pose, shot);
     }
 
     private void handleButtons() {
@@ -223,32 +230,37 @@ public abstract class BaseTeleOp extends OpMode {
         }
     }
 
-    private void runShooterAndIntake(double distance) {
+    private void runShooterAndIntake(ShotCalculator.Solution shot) {
         boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
         if (shooting) flywheel.setEnabled(true);
 
-        flywheel.update(distance);
+        flywheel.update(shot.rpm);
 
-        boolean ready = flywheel.atSpeed() && turret.onTarget();
-        boolean tooSlow = flywheel.tooSlow();
+        // Only feed when the shot can actually go in from here: a possible shot, the wheel's
+        // real speed inside the band that scores, and the turret on target
+        boolean ready = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) && turret.onTarget();
+        // Hold fire: no possible shot, or the wheel left the scoring band
+        boolean hold = !shot.valid || flywheel.outsideWindow(shot.minRpm, shot.maxRpm);
+        // Start feeding once ready; keep feeding until the speed actually leaves the band
+        feeding = shooting && (ready || (feeding && !hold && turret.onTarget()));
 
         if (!shooting && wasShooting) sinceShootReleased.reset();
         wasShooting = shooting;
-        if (tooSlow && !wasTooSlow) sinceTooSlow.reset();
-        wasTooSlow = tooSlow;
+        if (hold && !wasHeld) sinceHeld.reset();
+        wasHeld = hold;
 
         if (shooting) {
-            if (tooSlow) {
-                // Flywheel dropped too far (e.g. after a shot): stop feeding right away,
-                // then close the blocker once any ball in the gap has cleared. It opens
-                // again as soon as the flywheel is back up to speed.
+            if (hold) {
+                // The ball wouldn't go in (e.g. the wheel dropped after a shot, or the robot is
+                // too close): stop feeding right away, then close the blocker once any ball in
+                // the gap has cleared. It opens again as soon as the shot is good.
                 intake.stop();
-                if (blocker.isOpen() && sinceTooSlow.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
+                if (blocker.isOpen() && sinceHeld.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
                     blocker.close();
                 }
             } else {
-                if (ready) blocker.open();
-                if (ready && blocker.fullyOpen()) intake.feed();
+                if (feeding) blocker.open();
+                if (feeding && blocker.fullyOpen()) intake.feed();
                 else intake.stop();
             }
         } else if (blocker.isOpen()) {
@@ -262,9 +274,9 @@ public abstract class BaseTeleOp extends OpMode {
         }
     }
 
-    /** Rumble once each time the flywheel gets up to speed. */
-    private void rumbleWhenAtSpeed() {
-        boolean atSpeed = flywheel.atSpeed();
+    /** Rumble once each time the flywheel gets inside the band that scores. */
+    private void rumbleWhenReady(ShotCalculator.Solution shot) {
+        boolean atSpeed = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm);
         if (atSpeed && !wasAtSpeed && sinceAtSpeedRumble.seconds() > AT_SPEED_RUMBLE_COOLDOWN_SEC) {
             gamepad1.rumble(AT_SPEED_RUMBLE_MS);
             sinceAtSpeedRumble.reset();
@@ -272,7 +284,7 @@ public abstract class BaseTeleOp extends OpMode {
         wasAtSpeed = atSpeed;
     }
 
-    private void addTelemetry(Pose pose, double distance) {
+    private void addTelemetry(Pose pose, ShotCalculator.Solution shot) {
         if (turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
@@ -285,7 +297,8 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addLine();
         telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM%s",
                 flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
-                flywheel.targetRpm(), flywheel.currentRpm(), flywheel.atSpeed() ? "  READY" : "");
+                flywheel.targetRpm(), flywheel.currentRpm(),
+                shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "");
         telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
                 turret.angle(), turret.targetAngle(), turret.trim(),
                 turret.onTarget() ? "  ON TARGET"
@@ -294,7 +307,13 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
         telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");
-        telemetry.addData("Goal distance (in)", "%.1f", distance);
+        if (shot.valid) {
+            telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",
+                    shot.distanceIn, flywheel.targetRpm(), shot.minRpm + flywheel.rpmOffset(),
+                    shot.maxRpm + flywheel.rpmOffset(), shot.leadDeg, shot.robotSpeedInPerSec());
+        } else {
+            telemetry.addData("Shot", "NO SHOT: %s (%.0f in)", shot.problem, shot.distanceIn);
+        }
         telemetry.addLine();
         telemetry.addData("Pose", "x %.1f  y %.1f  heading %.1f°",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));

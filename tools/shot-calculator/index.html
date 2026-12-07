@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shot Calculator</title>
+<style>
+/* VOICE work: an engineering tool for the team, exact and quiet
+   IDEA a ballistics range card: side-view arc into the raised HIVE cell, numbers read off it
+   PICTURE the live trajectory to the HIVE cell, large, with neighbouring shots faint
+   COLOUR white ground, pollen yellow band, ink, alliance blue for the shot, red for problems
+   TYPE system sans (fonts stay local), heavy display weight, tabular numbers
+   LAYOUT yellow band with title + big RPM; controls left, arc right; then table, move, calibrate, export */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14130f);--ink:light-dark(#17140b,#f3efe2);--mut:light-dark(#5d5848,#b3ad99);--line:light-dark(#17140b22,#f3efe226);--pan:light-dark(#faf8f1,#1d1b15);--yel:#f6c400;--blue:light-dark(#1f5fd1,#6ea0ff);--red:light-dark(#c62d26,#ff6b62)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.top{background:var(--yel);color:#17140b;display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-end;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:850}
+.top p{margin:8px 0 0;max-width:60ch}
+.big{display:flex;gap:32px;flex-wrap:wrap}
+.big div{display:grid}
+.big b{font-size:clamp(32px,6vw,56px);line-height:1;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big span{font-size:14px}
+#status{font-weight:700}
+.main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:32px;max-width:1240px;margin:auto}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 16px;padding:8px 16px 16px;background:var(--pan)}
+legend{font-weight:750;padding:0 4px}
+label{display:grid;grid-template-columns:1fr 112px;align-items:center;gap:8px;margin-top:8px;font-size:15px}
+input,button{font:inherit;font-size:16px}
+input[type=number]{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+input:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:650}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:active{transform:scale(.97)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.fig{position:relative;min-height:420px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--pan);stroke-width:4px}
+.slider{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;margin-top:16px}
+input[type=range]{width:100%;accent-color:var(--blue);height:44px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px;max-width:1240px;margin:auto}
+h2{font-size:24px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}
+.note{color:var(--mut);font-size:14px;margin:8px 0}
+.scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:6px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--pan);font-weight:700}
+td.bad{color:var(--red);text-align:left}
+pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:16px;font-size:13px}
+.cal td input{width:96px}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.fig{min-height:320px}.main .pic{order:-1}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1>Shot calculator</h1>
+    <p>Physics model of the ITKAN Innovators shooter, aimed into the raised HIVE cell. It makes the lookup table the robot reads, so shots don't need tuning by hand.</p>
+  </div>
+  <div class="big" aria-live="polite">
+    <div><b id="oRpm">–</b><span>flywheel rpm</span></div>
+    <div><b id="oW">–</b><span>scoring window rpm</span></div>
+    <div><b id="oT">–</b><span>time of flight s</span></div>
+    <div><b id="oE">–</b><span>angle into cell °</span></div>
+  </div>
+</header>
+
+<section class="band main">
+  <div class="ctl" id="ctl"></div>
+  <div class="pic">
+    <div class="fig"><svg id="side" role="img" aria-label="Side view of the shot into the HIVE"></svg></div>
+    <div class="slider"><span>Distance</span><input type="range" id="dist" min="24" max="110" step="1" value="100" aria-label="Distance from the turret to the cell mouth"><b id="distOut" style="white-space:nowrap">100 in</b></div>
+    <p id="status" class="note"></p>
+    <p class="note">Distance is measured flat on the floor, from the turret to the middle of the raised cell's mouth. HIVE shape from the official field CAD: pivot 1.117 m up, beam tilted 30°. The faint arcs are the slowest and fastest shots that still go in.</p>
+  </div>
+</section>
+
+<section class="band cols">
+  <div>
+    <h2>RPM by distance</h2>
+    <p class="note">Shaded: every RPM that scores. Dashed: the middle of that window. Blue: what the robot uses, as level as the window allows, so the flywheel barely changes speed as you drive around.</p>
+    <div class="fig" style="min-height:280px"><svg id="curve" role="img" aria-label="RPM by distance chart"></svg></div>
+    <p id="spread" class="note"></p>
+    <div class="row"><button id="angles">Compare launch angles</button></div>
+    <table id="angTbl" hidden><thead><tr><th>Angle °</th><th>Table covers in</th><th>RPM</th><th>Swing rpm</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div>
+    <h2>Table</h2>
+    <div class="scroll"><table id="tbl"><thead><tr><th>Distance in</th><th>RPM</th><th>Window rpm</th><th>Flight s</th><th>Into cell °</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="band cols">
+  <div>
+    <h2>Shoot on the move</h2>
+    <p class="note">Top view at the distance above. Solved exactly: one 3D flight in which the ball leaves with the launch speed plus the robot's own velocity, and drag acts on that real speed. It finds the turret lead and RPM that drop the ball in the same spot of the mouth as a standing shot, plus the RPM that still score. Assumes the cell's mouth faces the robot; from off to the side of the HIVE beam the real opening is narrower and angled.</p>
+    <div class="fig" style="min-height:320px"><svg id="top" role="img" aria-label="Top view of a moving shot"></svg></div>
+  </div>
+  <div>
+    <fieldset><legend>Robot motion</legend>
+      <label>Speed (in/s)<input type="number" id="mSpeed" value="40" step="5" min="0"></label>
+      <label>Direction (° from goal line, 90 = sideways)<input type="number" id="mDir" value="90" step="15"></label>
+      <label>Latency (s)<input type="number" id="mLat" value="0.10" step="0.01" min="0"></label>
+    </fieldset>
+    <table><tbody id="moveOut"></tbody></table>
+    <h2 style="margin-top:24px">MovingShotTable.java</h2>
+    <p class="note">The same solve for every distance, speed toward or away from the cell (±60 in/s) and sideways speed (0–60 in/s, mirrored for the other side). The robot adds these changes to the standing table, so it still only looks numbers up.</p>
+    <div class="row"><button id="copyMove" class="pri">Copy MovingShotTable.java</button><span id="copiedMove" class="note" aria-live="polite"></span></div>
+    <pre id="javaMove">Calculating…</pre>
+  </div>
+</section>
+
+<section class="band cols">
+  <div>
+    <h2>Calibrate from test shots</h2>
+    <p class="note">Shoot from a few distances and find the RPM that lands the ball in the middle of the mouth (halfway between the slowest and fastest RPM that go in). Enter each result and the efficiency is worked out for you.</p>
+    <table class="cal"><thead><tr><th>Distance in</th><th>Middle RPM</th><th>Efficiency</th><th></th></tr></thead><tbody id="calRows"></tbody></table>
+    <div class="row"><button id="calAdd">Add shot</button><button id="calUse" class="pri">Use average efficiency</button></div>
+    <p id="calOut" class="note"></p>
+  </div>
+  <div>
+    <h2>ShotTable.java</h2>
+    <p class="note">Copy this into <code>TeamCode/.../shooting/ShotTable.java</code>, replacing the whole file. The robot only reads this table.</p>
+    <div class="row"><button id="copy" class="pri">Copy ShotTable.java</button><span id="copied" class="note" aria-live="polite"></span></div>
+    <pre id="java"></pre>
+  </div>
+</section>
+
+<script>
+{
+const IN = 0.0254, G = 9.80665, DT = 0.002, DV = 0.02;
+// BIOBUZZ HIVE from the official field CAD (meters). Cell frame: u along the beam (outward), v across it.
+// The raised cell's mouth is the open face at u = U1, facing the robot and tilted up 30 deg.
+const HV = { PZ: 1.1165, U0: 0.240, U1: 0.543, V0: -0.045, V1: 0.330 }, TH = Math.PI / 6, CU = Math.cos(TH), SU = Math.sin(TH), TN = Math.tan(TH);
+const VC = (HV.V0 + HV.V1) / 2, SC = HV.U1 * CU - VC * SU;  // mouth centre is SC toward the robot from the pivot
+const LIP = 0.004;   // extra lip clearance (m): the arc curves toward the lower lip on steep, close shots
+const KQ = HV.U1 / CU - SC;   // the mouth plane is where x - (y - PZ)·tan30 = d - KQ
+const FIELDS = [
+  ['Shooter', [['angle','Launch angle (°)',65.99,0.1],['exitH','Exit height (in)',14,0.5],['maxEntry','Max angle into the cell (°)',60,1]]],
+  ['Rollers', [['fd','Flywheel diameter (mm)',72,1],['rd','Counter roller diameter (mm)',16,1],['fp','Flywheel pulley (T)',50,1],['rp','Roller pulley (T)',35,1],['eff','Exit efficiency',0.85,0.01],['maxRpm','Max usable rpm',5100,100]]],
+  ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01]]],
+  ['Steady RPM', [['use','Share of each window used (%)',50,5]]],
+  ['Table', [['dMin','From (in)',24,1],['dMax','To (in)',110,1],['step','Export step (in)',2,1]]]
+];
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+const saved = store.get('shotcalc5') || {};
+
+$('ctl').innerHTML = FIELDS.map(([name, list]) => `<fieldset><legend>${name}</legend>` + (name === 'Table' ? '<p class="note">The field is 144 in square with the HIVE in the middle, so the turret gets no more than about 90 in from the cell. 110 in leaves some margin.</p>' : '') +
+  list.map(([id, lab, def, st]) => `<label for="${id}">${lab}<input type="number" id="${id}" step="${st}" value="${saved[id] ?? def}"></label>`).join('') +
+  (name === 'Ball' ? '<div class="row"><button data-ball="2.8" data-mass="25">Pollen</button><button data-ball="3.6" data-mass="41">Nectar</button></div>' : '') +
+  (name === 'Shooter' ? '<p class="note">The ball leaves at right angles to the line through the flywheel axle and the counter roller it last touches. If CAD shows that line at 24° from horizontal, the launch angle is 90 − 24 = 66°.</p>' : '') +
+  (name === 'Steady RPM' ? '<p class="note">0 = always the middle of the window (safest, RPM changes most). Higher keeps the RPM steadier but shoots closer to the lips.</p>' : '') +
+  (name === 'Table' ? '<div class="row"><button id="reset">Reset to defaults</button></div>' : '') + '</fieldset>').join('');
+
+// Inputs, kept inside sane ranges so a typo can't freeze or break the page
+const LIMITS = { angle: [5, 85], exitH: [0, 60], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
+function P() { const p = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => { const v = parseFloat($(id).value) || 0, L = LIMITS[id]; p[id] = L ? Math.min(L[1], Math.max(L[0], v)) : v; })); return p; }
+function rpmPerMps(p) { const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp); return 60 / (2 * Math.PI) / (p.eff * (rf + rr) / 2); }
+const dragK = p => { const r = p.ballD * IN / 2; return 0.5 * 1.2 * p.cd * Math.PI * r * r / Math.max(p.mass / 1000, 1e-6); };
+
+// Where a ball crossing the mouth plane ends up: offset across the mouth (lv) and angle off the cell's axis.
+function judge(p, d, x, y, vx, vy) {
+  const lv = -(d + SC - x) * SU + (y - HV.PZ) * CU, vu = -vx * CU + vy * SU, vv = vx * SU + vy * CU;
+  const ang = Math.atan2(Math.abs(vv), -vu) * 180 / Math.PI, m = p.ballD * IN / 2 / Math.max(Math.cos(ang * Math.PI / 180), 0.2) + LIP;
+  return { lv, ang, short: lv < HV.V0 + m, long: lv > HV.V1 - m, ok: ang <= p.maxEntry && lv >= HV.V0 + m && lv <= HV.V1 - m };
+}
+
+// Fly every speed once (gravity + quadratic drag) and note, for every distance, how it meets the mouth.
+function sweep(p, ds) {
+  const k = dragK(p), a = p.angle * Math.PI / 180, perM = rpmPerMps(p), nv = Math.min(3000, Math.max(1, Math.floor((p.maxRpm / perM - 0.5) / DV) + 1)), nd = ds.length;
+  const S = { nv, v0: 0.5, ok: new Uint8Array(nv * nd), t: new Float32Array(nv * nd).fill(NaN), ang: new Float32Array(nv * nd), lv: new Float32Array(nv * nd), seenShort: new Uint8Array(nd), seenLong: new Uint8Array(nd), seenSteep: new Uint8Array(nd) };
+  const d0 = ds[0], dd = ds.length > 1 ? ds[1] - ds[0] : 1, qMax = ds[nd - 1] - KQ;
+  for (let kv = 0; kv < nv; kv++) {
+    const v = S.v0 + kv * DV;
+    let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, q = x - (y - HV.PZ) * TN;
+    while (t < 4) {
+      const sp = Math.hypot(ux, uy), nx = x + ux * DT, ny = y + uy * DT, nux = ux - k * sp * ux * DT, nuy = uy - (G + k * sp * uy) * DT, nq = nx - (ny - HV.PZ) * TN;
+      if (nq > q) {
+        const j0 = Math.max(0, Math.ceil((q + KQ - d0) / dd - 1e-9)), j1 = Math.min(nd - 1, Math.floor((nq + KQ - d0) / dd));
+        for (let j = j0; j <= j1; j++) {
+          const i = kv * nd + j; if (!Number.isNaN(S.t[i])) continue;
+          const f = (ds[j] - KQ - q) / (nq - q), J = judge(p, ds[j], x + f * (nx - x), y + f * (ny - y), ux + f * (nux - ux), uy + f * (nuy - uy));
+          S.t[i] = t + f * DT; S.ang[i] = J.ang; S.lv[i] = J.lv; S.ok[i] = J.ok ? 1 : 0;
+          if (J.short) S.seenShort[j] = 1; else if (J.long) S.seenLong[j] = 1; else if (!J.ok) S.seenSteep[j] = 1;
+        }
+      }
+      x = nx; y = ny; ux = nux; uy = nuy; q = nq; t += DT;
+      if (y < 0 || ux <= 1e-3 || (q > qMax && uy < 0)) break;
+    }
+  }
+  return S;
+}
+
+// Pick an RPM inside each window, as level as possible: the flattest line through a corridor
+// around the window centres (projected over-relaxation of sum of squared RPM steps).
+function level(lo, hi) {
+  const n = lo.length, r = lo.map((l, i) => (l + hi[i]) / 2);
+  if (n < 2) return r;
+  for (let it = 0; it < 4000; it++) {
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const tgt = n === 2 ? r[1 - i] : i === 0 ? r[1] : i === n - 1 ? r[n - 2] : (r[i - 1] + r[i + 1]) / 2;
+      const nr = Math.min(hi[i], Math.max(lo[i], r[i] + 1.9 * (tgt - r[i])));
+      moved = Math.max(moved, Math.abs(nr - r[i])); r[i] = nr;
+    }
+    if (moved < 1e-3) break;
+  }
+  return r;
+}
+
+function buildTable(p) {
+  const ds = []; for (let d = Math.max(1, Math.round(p.dMin)); d <= p.dMax + 1e-9; d += 1) ds.push(d);
+  const dm = ds.map(d => d * IN), S = sweep(p, dm), perM = rpmPerMps(p), nd = ds.length;
+  const rows = ds.map((d, j) => {
+    let best = null, run = null;
+    for (let kv = 0; kv <= S.nv; kv++) {
+      const ok = kv < S.nv && S.ok[kv * nd + j];
+      if (ok) { if (!run) run = [kv, kv]; else run[1] = kv; }
+      else if (run) { if (!best || run[1] - run[0] > best[1] - best[0]) best = run; run = null; }
+    }
+    if (!best) return { d, j, problem: 'gap', steep: S.seenSteep[j], long: S.seenLong[j] };
+    const vlo = S.v0 + best[0] * DV, vhi = S.v0 + best[1] * DV;
+    return { d, j, k0: best[0], k1: best[1], capped: best[1] === S.nv - 1, lo: vlo * perM, hi: vhi * perM, mid: (vlo + vhi) / 2 * perM, vc: (vlo + vhi) / 2, problem: null };
+  });
+  // name why each missing distance has no shot
+  const firstOk = rows.findIndex(r => !r.problem), lastOk = rows.length - 1 - rows.slice().reverse().findIndex(r => !r.problem);
+  rows.forEach((r, n) => { if (!r.problem) return;
+    r.problem = firstOk < 0 ? (r.long ? 'no clean way past the lips' : 'out of reach for the flywheel')
+      : n < firstOk ? (r.steep ? 'too close: comes in too steep' : 'too close to reach the mouth')
+      : n > lastOk ? 'too far for the flywheel' : 'no clean way past the lips'; });
+  // level each unbroken run of good rows separately
+  const share = Math.min(100, Math.max(0, p.use)) / 200;
+  let i = 0;
+  while (i < rows.length) {
+    if (rows[i].problem) { i++; continue; }
+    let e = i; while (e + 1 < rows.length && !rows[e + 1].problem) e++;
+    const seg = rows.slice(i, e + 1), lv = level(seg.map(r => r.mid - share * (r.hi - r.lo)), seg.map(r => r.mid + share * (r.hi - r.lo)));
+    seg.forEach((r, n) => {
+      r.rpm = lv[n]; r.v = r.rpm / perM;
+      const kf = Math.min(r.k1, Math.max(r.k0, (r.v - S.v0) / DV)), ka = Math.floor(kf), kb = Math.min(r.k1, ka + 1), f = kf - ka, at = kk => kk * nd + r.j;
+      r.t = S.t[at(ka)] + f * (S.t[at(kb)] - S.t[at(ka)]); r.entry = S.ang[at(ka)] + f * (S.ang[at(kb)] - S.ang[at(ka)]);
+      r.miss = (S.lv[at(ka)] + f * (S.lv[at(kb)] - S.lv[at(ka)]) - VC) / IN;   // inches above (+) or below the mouth centre
+    });
+    i = e + 1;
+  }
+  return rows;
+}
+
+function lookup(rows, d, key) {
+  const ok = rows.filter(r => !r.problem); if (!ok.length) return NaN;
+  if (d <= ok[0].d) return ok[0][key]; if (d >= ok[ok.length - 1].d) return ok[ok.length - 1][key];
+  for (let i = 1; i < ok.length; i++) if (ok[i].d >= d) { const f = (d - ok[i - 1].d) / (ok[i].d - ok[i - 1].d); return ok[i - 1][key] + f * (ok[i][key] - ok[i - 1][key]); }
+}
+
+const f1 = (x, n = 0) => Number.isFinite(x) ? x.toFixed(n) : '–';
+let rows = [], p = P();
+
+// Path of one shot in meters, cut off once it is well inside the cell, hits the floor, or passes the HIVE.
+function path(v, d) {
+  const k = dragK(p), a = p.angle * Math.PI / 180, out = [], xEnd = (d * IN) + SC + 0.8;
+  let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, inside = false;
+  while (t < 4 && y >= 0 && x <= xEnd && ux > 1e-3) {
+    out.push([x, y]);
+    const lu = (d * IN + SC - x) * CU + (y - HV.PZ) * SU, lv = -(d * IN + SC - x) * SU + (y - HV.PZ) * CU;
+    if (lu < HV.U1 && lv > HV.V0 && lv < HV.V1) inside = true;
+    if (inside && lu < (HV.U0 + HV.U1) / 2) break;
+    const sp = Math.hypot(ux, uy); x += ux * DT; y += uy * DT; ux -= k * sp * ux * DT; uy -= (G + k * sp * uy) * DT; t += DT;
+  }
+  return out;
+}
+
+function drawSide() {
+  const s = $('side'), W = s.clientWidth, H = s.clientHeight, d = +$('dist').value, m = { l: 40, r: 16, t: 24, b: 40 };
+  const hx = d * IN + SC, xMax = hx + 0.7, yMax = 1.95, sc = Math.min((W - m.l - m.r) / xMax, (H - m.t - m.b) / yMax);
+  const X = x => m.l + x * sc, Y = y => H - m.b - y * sc, toW = (u, v) => [hx - (u * CU - v * SU), HV.PZ + u * SU + v * CU];
+  const P2 = pts => pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
+  let g = `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-opacity=".5"/>`;
+  const tick = xMax / IN > 150 || W < 520 ? 48 : 24;
+  for (let x = 0; x * IN <= xMax; x += tick) if (X(x * IN) < W - m.r - 28) g += `<text x="${X(x * IN)}" y="${H - 14}" text-anchor="middle">${x}</text>`;
+  for (let y = 0; y * IN <= yMax; y += 24) g += `<text x="${m.l - 8}" y="${Y(y * IN) + 5}" text-anchor="end">${y}</text>`;
+  g += `<text x="${W - m.r}" y="${H - 14}" text-anchor="end">in</text>`;
+  // HIVE: A-frame, beam, lowered cell (far), raised cell (facing the robot) with its mouth
+  g += `<polyline fill="none" stroke="var(--ink)" stroke-opacity=".45" stroke-width="2" points="${P2([[hx - 0.495, 0], [hx - 0.11, 0.865], [hx - 0.11, 1.125], [hx + 0.11, 1.125], [hx + 0.11, 0.865], [hx + 0.495, 0]])}"/>`;
+  g += `<polyline fill="none" stroke="var(--ink)" stroke-opacity=".45" stroke-width="2" points="${P2([toW(-0.24, -0.056), toW(0.24, -0.056)])}"/>`;
+  const cell = sg => [toW(sg * HV.U1, HV.V0), toW(sg * HV.U0, HV.V0), toW(sg * HV.U0, HV.V1), toW(sg * HV.U1, HV.V1)];
+  g += `<polygon points="${P2(cell(-1))}" fill="var(--ink)" fill-opacity=".06"/><polyline fill="none" stroke="var(--ink)" stroke-opacity=".45" stroke-width="2" points="${P2(cell(-1))}"/>`;
+  g += `<polygon points="${P2(cell(1))}" fill="var(--yel)" fill-opacity=".45"/><polyline fill="none" stroke="var(--ink)" stroke-width="3" points="${P2(cell(1))}"/>`;
+  g += `<line x1="${X(toW(HV.U1, HV.V0)[0])}" y1="${Y(toW(HV.U1, HV.V0)[1])}" x2="${X(toW(HV.U1, HV.V1)[0])}" y2="${Y(toW(HV.U1, HV.V1)[1])}" stroke="var(--yel)" stroke-width="4" stroke-dasharray="6 4"/>`;
+  g += `<circle cx="${X(hx)}" cy="${Y(HV.PZ)}" r="5" fill="var(--ink)"/>`;
+  const top = toW(HV.U0, HV.V1);
+  g += `<text x="${X(top[0])}" y="${Y(top[1]) - 12}" text-anchor="middle">raised cell</text>`;
+  const r = rows.find(r => r.d === d), arc = (v, color, w, op, dash) => Number.isFinite(v) ? `<polyline fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${op}"${dash ? ' stroke-dasharray="5 5"' : ''} points="${P2(path(v, d).filter((_, i) => i % 3 === 0))}"/>` : '';
+  if (r && !r.problem) { const perM = rpmPerMps(p); g += arc(r.lo / perM, 'var(--ink)', 1.5, .35, true) + arc(r.hi / perM, 'var(--ink)', 1.5, .35, true) + arc(r.v, 'var(--blue)', 3.5, 1); }
+  else g += arc(lookup(rows, d, 'v'), 'var(--red)', 3, 1);
+  g += `<rect x="${X(0) - 10}" y="${Y(p.exitH * IN) - 8}" width="20" height="16" rx="3" fill="var(--ink)"/><text x="${X(0) + 2}" y="${Y(p.exitH * IN) - 18}">shooter, ${p.angle}°</text>`;
+  s.innerHTML = g;
+}
+
+function drawCurve() {
+  const s = $('curve'), W = s.clientWidth, H = s.clientHeight, m = { l: 56, r: 16, t: 16, b: 36 }, ok = rows.filter(r => !r.problem);
+  if (!ok.length) { s.innerHTML = `<text x="16" y="32">No shot works with these settings.</text>`; return; }
+  const x0 = rows[0].d, x1 = rows[rows.length - 1].d, lo = Math.floor(Math.min(...ok.map(r => r.lo)) / 500) * 500, hi = Math.ceil(Math.max(...ok.map(r => r.hi)) / 500) * 500 || lo + 500;
+  const sx = x => m.l + (x - x0) / (x1 - x0 || 1) * (W - m.l - m.r), sy = y => H - m.b - (y - lo) / (hi - lo || 1) * (H - m.t - m.b);
+  let g = '';
+  for (let y = lo; y <= hi; y += 500) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(y)}" y2="${sy(y)}" stroke="currentColor" stroke-opacity=".1"/><text x="${m.l - 8}" y="${sy(y) + 5}" text-anchor="end">${y}</text>`;
+  for (let x = Math.ceil(x0 / 24) * 24; x <= x1; x += W < 520 ? 48 : 24) g += `<text x="${sx(x)}" y="${H - 12}" text-anchor="middle">${x}</text>`;
+  // one band, centre line and chosen line per unbroken run
+  const runs = []; let cur = [];
+  rows.forEach(r => { if (r.problem) { if (cur.length) runs.push(cur); cur = []; } else cur.push(r); }); if (cur.length) runs.push(cur);
+  const pts = (list, k) => list.map(r => `${sx(r.d).toFixed(1)},${sy(r[k]).toFixed(1)}`);
+  runs.forEach(run => {
+    g += `<polygon fill="var(--yel)" fill-opacity=".45" points="${pts(run, 'hi').concat(pts(run.slice().reverse(), 'lo')).join(' ')}"/>`;
+    g += `<polyline fill="none" stroke="var(--ink)" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="5 5" points="${pts(run, 'mid').join(' ')}"/>`;
+    g += `<polyline fill="none" stroke="var(--blue)" stroke-width="3" points="${pts(run, 'rpm').join(' ')}"/>`;
+  });
+  const d = +$('dist').value, r = rows.find(r => r.d === d);
+  if (r && !r.problem) g += `<circle cx="${sx(d)}" cy="${sy(r.rpm)}" r="6" fill="var(--blue)"/>`;
+  s.innerHTML = g;
+}
+
+function moveSolve() {
+  const d = +$('dist').value, spd = +$('mSpeed').value || 0, dir = (+$('mDir').value || 0) * Math.PI / 180, lat = +$('mLat').value || 0;
+  // Cell at origin, robot at (-d, 0). Direction 0 = driving at the cell, 90 = sideways (left).
+  const vx = spd * Math.cos(dir), vy = spd * Math.sin(dir), px = -d + vx * lat, py = vy * lat, dr = Math.hypot(px, py);
+  const ux = -px / dr, uy = -py / dr, vr = vx * ux + vy * uy, vt = -vx * uy + vy * ux;   // toward the cell / to the left
+  const r = rows.find(q => q.d === Math.round(dr)), m = r && !r.problem ? solveMove(p, dr * IN, vr * IN, vt * IN, VC + r.miss * IN) : null, perM = rpmPerMps(p);
+  let o = { d, vx, vy, px, py, dr, vr, vt, ok: !!m, bearing: Math.atan2(uy, ux) };
+  if (m) { const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, share = Math.min(100, Math.max(0, p.use)) / 200;
+    o = { ...o, rpm: Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM)), lo: m.lo * perM, hi: m.hi * perM, lead: m.psi * 180 / Math.PI, t: m.t }; }
+  // the old shortcut, for comparison: aim at a virtual goal shifted by velocity x standing flight time
+  let tx = 0, ty = 0; for (let i = 0; i < 5; i++) { const t = lookup(rows, Math.hypot(tx - px, ty - py), 't'); tx = -vx * t; ty = -vy * t; }
+  o.vgRpm = lookup(rows, Math.hypot(tx - px, ty - py), 'rpm'); o.vgLead = (Math.atan2(ty - py, tx - px) - o.bearing) * 180 / Math.PI;
+  return o;
+}
+
+function drawTop() {
+  const s = $('top'), W = s.clientWidth, H = s.clientHeight, o = moveSolve(), pad = 40;
+  const span = Math.max(o.d + 30, 60), sc = Math.min((W - 2 * pad) / span, (H - 2 * pad) / (span * 0.7));
+  const X = x => W - pad - 20 + x * sc, Y = y => H / 2 - y * sc;
+  let g = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>`;
+  g += `<line x1="${X(o.px)}" y1="${Y(o.py)}" x2="${X(0)}" y2="${Y(0)}" stroke="var(--ink)" stroke-dasharray="6 6" stroke-opacity=".6"/>`;
+  if (o.ok) { const b = o.bearing + o.lead * Math.PI / 180, L = o.dr; g += `<line x1="${X(o.px)}" y1="${Y(o.py)}" x2="${X(o.px + L * Math.cos(b))}" y2="${Y(o.py + L * Math.sin(b))}" stroke="var(--blue)" stroke-width="3"/>`;
+    g += `<text x="${X(o.px + L * Math.cos(b))}" y="${Y(o.py + L * Math.sin(b)) + (Math.sin(b) > 0 ? -12 : 24)}" text-anchor="middle">turret aims here</text>`; }
+  g += `<rect x="${X(-o.d) - 12}" y="${Y(0) - 12}" width="24" height="24" rx="4" fill="var(--ink)"/>`;
+  g += `<line x1="${X(-o.d)}" y1="${Y(0)}" x2="${X(-o.d + o.vx * 0.6)}" y2="${Y(o.vy * 0.6)}" stroke="var(--ink)" stroke-width="2.5" marker-end="url(#ah)"/>`;
+  g += `<circle cx="${X(0)}" cy="${Y(0)}" r="12" fill="var(--yel)" stroke="var(--ink)"/><text x="${X(0)}" y="${Y(0) + 34}" text-anchor="middle">cell</text>`;
+  g += `<text x="${X(-o.d)}" y="${Y(0) + (o.vy > 0 ? 34 : -22)}" text-anchor="middle">robot</text>`;
+  s.innerHTML = g;
+  const st = lookup(rows, o.d, 'rpm');
+  $('moveOut').innerHTML = (o.ok ? [['Turret lead', `${f1(o.lead, 1)}°`], ['RPM moving / standing', `${f1(o.rpm)} / ${f1(st)}`], ['RPM that scores while moving', `${f1(o.lo)}–${f1(o.hi)}`], ['Time of flight', `${f1(o.t, 2)} s`]]
+    : [['Shot possible', 'no: the ball can’t reach the mouth like this']])
+    .concat([['Old virtual-goal shortcut', `lead ${f1(o.vgLead, 1)}°, ${f1(o.vgRpm)} rpm`]])
+    .map(([a, b]) => `<tr><td style="text-align:left">${a}</td><td>${b}</td></tr>`).join('');
+}
+
+// ===== Shoot on the move, solved exactly: one 3D flight in the field frame. The ball leaves with the
+// launch velocity PLUS the robot's velocity, and drag acts on that real speed. Frame for one shot:
+// x = from the release point toward the cell, y = to the left, z = up.
+const HALF_W = 10 * IN;                                  // the mouth is 20 in wide
+const MOVE_D = [], MOVE_VR = [-60, -45, -30, -15, 0, 15, 30, 45, 60], MOVE_VT = [0, 15, 30, 45, 60];   // in, in/s
+function fly3(p, s, psi, vr, vt, d) {
+  const k = dragK(p), a = p.angle * Math.PI / 180, ca = Math.cos(a), Q = d - KQ;
+  let x = 0, y = 0, z = p.exitH * IN, ux = s * ca * Math.cos(psi) + vr, uy = s * ca * Math.sin(psi) + vt, uz = s * Math.sin(a), t = 0, q = x - (z - HV.PZ) * TN;
+  while (t < 4 && z >= 0) {
+    const sp = Math.sqrt(ux * ux + uy * uy + uz * uz), nx = x + ux * DT, ny = y + uy * DT, nz = z + uz * DT;
+    const nux = ux - k * sp * ux * DT, nuy = uy - k * sp * uy * DT, nuz = uz - (G + k * sp * uz) * DT, nq = nx - (nz - HV.PZ) * TN;
+    if (nq > q && q < Q && nq >= Q) { const f = (Q - q) / (nq - q);
+      return { x: x + f * (nx - x), y: y + f * (ny - y), z: z + f * (nz - z), vx: ux + f * (nux - ux), vy: uy + f * (nuy - uy), vz: uz + f * (nuz - uz), t: t + f * DT }; }
+    x = nx; y = ny; z = nz; ux = nux; uy = nuy; uz = nuz; q = nq; t += DT;
+  }
+  return null;
+}
+// Same test as the standing shot (lips, angle into the cell), plus the side walls of the 20 in wide mouth.
+function judge3(p, d, c) {
+  const lv = -(d + SC - c.x) * SU + (c.z - HV.PZ) * CU, vu = -c.vx * CU + c.vz * SU, vv = c.vx * SU + c.vz * CU, sp = Math.hypot(c.vx, c.vy, c.vz);
+  const ang = Math.acos(Math.min(1, Math.max(-1, -vu / sp))) * 180 / Math.PI, r = p.ballD * IN / 2;
+  const mV = r / Math.max(Math.cos(Math.atan2(Math.abs(vv), -vu)), 0.2) + LIP, mH = r / Math.max(Math.cos(Math.atan2(Math.abs(c.vy), -vu)), 0.2) + LIP;
+  return { lv, ang, ok: -vu > 0 && ang <= p.maxEntry && lv >= HV.V0 + mV && lv <= HV.V1 - mV && Math.abs(c.y) <= HALF_W - mH };
+}
+// Turret lead (radians, + = left) that brings the ball back to the cell's centre line, for one exit speed.
+function leadFor(p, s, vr, vt, d) {
+  if (Math.abs(vt) < 1e-9) { const c = fly3(p, s, 0, vr, 0, d); return c && { psi: 0, c }; }
+  const ca = Math.cos(p.angle * Math.PI / 180);
+  let a = -Math.asin(Math.max(-0.9, Math.min(0.9, vt / (s * ca)))), ca1 = fly3(p, s, a, vr, vt, d);
+  if (!ca1) return null;
+  let b = a * 0.8, cb = fly3(p, s, b, vr, vt, d);
+  for (let i = 0; i < 10 && cb; i++) {
+    if (Math.abs(cb.y) < 2e-4 || cb.y === ca1.y) break;
+    const n = b - cb.y * (b - a) / (cb.y - ca1.y); a = b; ca1 = cb; b = Math.max(-1.4, Math.min(1.4, n)); cb = fly3(p, s, b, vr, vt, d);
+  }
+  return cb && Math.abs(cb.y) < 5e-3 ? { psi: b, c: cb } : null;
+}
+// Exact moving shot: exit speed and lead that put the ball at height lvTarget across the mouth (centred
+// sideways), then the band of exit speeds that still score with that lead. Speeds in m/s, d in meters.
+function solveMove(p, d, vr, vt, lvTarget) {
+  const sMax = p.maxRpm / rpmPerMps(p), at = s => { const L = leadFor(p, s, vr, vt, d); return L ? { L, J: judge3(p, d, L.c) } : null; };
+  let lo = 0.5, hi = sMax; const H = at(hi);
+  if (!H || H.J.lv < lvTarget) return null;
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, M = at(m); if (!M || M.J.lv < lvTarget) lo = m; else hi = m; }
+  const s = hi, R = at(s); if (!R || !R.J.ok) return null;
+  const okAt = v => { if (v <= 0.5 || v > sMax) return false; const c = fly3(p, v, R.L.psi, vr, vt, d); return !!c && judge3(p, d, c).ok; };
+  const edge = dir => { let good = s, bad = s; while (okAt(bad + dir * 0.05)) { bad += dir * 0.05; good = bad; if (Math.abs(bad - s) > 5) break; } bad = good + dir * 0.05;
+    for (let i = 0; i < 10; i++) { const m = (good + bad) / 2; if (okAt(m)) good = m; else bad = m; } return good; };
+  return { s, psi: R.L.psi, lo: edge(-1), hi: edge(1), t: R.L.c.t, ang: R.J.ang };
+}
+// One grid of corrections against the standing shot: the robot adds these to the standing table.
+function buildMoving(p, rows) {
+  const perM = rpmPerMps(p), share = Math.min(100, Math.max(0, p.use)) / 200, best = bestRun();
+  if (!best.length) return null;
+  const d0 = best[0].d, d1 = best[best.length - 1].d, ds = []; for (let d = d0; d < d1; d += 6) ds.push(d); ds.push(d1);
+  const cells = [];
+  for (const d of ds) { const r = rows.find(q => q.d === d);
+    for (const vr of MOVE_VR) for (const vt of MOVE_VT) {
+      const m = r && solveMove(p, d * IN, vr * IN, vt * IN, VC + r.miss * IN);
+      if (!m) { cells.push(null); continue; }
+      const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, rpm = Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM));
+      // standing still is the standing table itself: no change at all (the band edges are only found to ~10 rpm here)
+      const still = vr === 0 && vt === 0;
+      cells.push({ d, vr, vt, rpm, lo: m.lo * perM, hi: m.hi * perM, lead: m.psi * 180 / Math.PI, t: m.t, dRpm: still ? 0 : rpm - r.rpm, dLo: still ? 0 : m.lo * perM - r.lo, dHi: still ? 0 : m.hi * perM - r.hi });
+    } }
+  return { ds, cells };
+}
+
+function bestRun() {
+  let best = [], run = [];
+  rows.forEach(r => { if (r.problem) { if (run.length > best.length) best = run; run = []; } else run.push(r); });
+  return run.length > best.length ? run : best;
+}
+function compareAngles() {
+  const now = p.angle, out = [];
+  for (let a = 30; a <= 70; a += 5) {
+    const q = { ...p, angle: a }, rs = buildTable(q); let best = [], run = [];
+    rs.forEach(r => { if (r.problem) { if (run.length > best.length) best = run; run = []; } else run.push(r); }); if (run.length > best.length) best = run;
+    const lo = best.length ? Math.min(...best.map(r => r.rpm)) : NaN, hi = best.length ? Math.max(...best.map(r => r.rpm)) : NaN;
+    out.push(`<tr${a === Math.round(now) ? ' style="font-weight:700"' : ''}><td>${a}</td><td>${best.length ? `${best[0].d}–${best[best.length - 1].d}` : 'none'}</td><td>${best.length ? `${f1(lo)}–${f1(hi)}` : '–'}</td><td>${f1(hi - lo)}</td></tr>`);
+  }
+  $('angTbl').tBodies[0].innerHTML = out.join(''); $('angTbl').hidden = false;
+}
+
+function javaMoving(M) {
+  if (!M) return '// No standing shot works with these settings, so there are no moving shots either.';
+  const fmt = (list, n) => list.map((v, i) => (i % 10 === 0 ? '\n            ' : ' ') + (v === null || !Number.isFinite(v) ? 'NaN' : v.toFixed(n)) + (i < list.length - 1 ? ',' : '')).join('');
+  const col = (k, n) => fmt(M.cells.map(c => c ? c[k] : null), n);
+  return `package org.firstinspires.ftc.teamcode.shooting;
+
+/**
+ * GENERATED by the shot calculator web app (tools/shot-calculator/index.html), same inputs as
+ * ShotTable. Don't edit by hand.
+ *
+ * Shoot on the move, solved exactly offline: a 3D flight in which the ball leaves with the launch
+ * velocity plus the robot's velocity, with drag on that real speed. For each grid point it holds
+ * what to ADD to the standing shot (ShotTable) and the turret lead.
+ *
+ * Index of a grid point: (distance * RADIAL_IN_PER_SEC.length + radial) * SIDEWAYS_IN_PER_SEC.length + sideways.
+ * NaN = the ball can't score moving like that.
+ */
+public final class MovingShotTable {
+
+    private MovingShotTable() {}
+
+    private static final double NaN = Double.NaN;
+
+    /** Distance from the release point to the middle of the cell mouth, inches. */
+    public static final double[] DISTANCE_IN = {${fmt(M.ds, 0)}
+    };
+
+    /** Turret pivot speed toward the cell (negative = backing away), inches per second. */
+    public static final double[] RADIAL_IN_PER_SEC = {${fmt(MOVE_VR, 0)}
+    };
+
+    /** Turret pivot speed sideways, inches per second. Left only: mirror the lead for the right. */
+    public static final double[] SIDEWAYS_IN_PER_SEC = {${fmt(MOVE_VT, 0)}
+    };
+
+    /** Add to ShotTable.RPM. */
+    public static final double[] RPM_CHANGE = {${col('dRpm', 0)}
+    };
+
+    /** Add to ShotTable.RPM_MIN. */
+    public static final double[] RPM_MIN_CHANGE = {${col('dLo', 0)}
+    };
+
+    /** Add to ShotTable.RPM_MAX. */
+    public static final double[] RPM_MAX_CHANGE = {${col('dHi', 0)}
+    };
+
+    /** Turret lead for LEFTWARD motion, degrees (+ = aim further left); negate when moving right. */
+    public static final double[] LEAD_DEG = {${col('lead', 2)}
+    };
+}
+`;
+}
+
+function exportRows() {
+  const best = bestRun(), st = Math.max(1, Math.round(p.step));
+  return best.filter((r, i) => i % st === 0 || i === best.length - 1);
+}
+
+function javaFile() {
+  const ex = exportRows(); if (!ex.length) return '// No shot works with these settings, so there is nothing to export.';
+  const col = (f, n) => ex.map((r, i) => (i % 10 === 0 ? '\n            ' : ' ') + f(r).toFixed(n) + (i < ex.length - 1 ? ',' : '')).join('');
+  return `package org.firstinspires.ftc.teamcode.shooting;
+
+/**
+ * GENERATED by the shot calculator web app (tools/shot-calculator/index.html).
+ * Don't edit the numbers by hand: change the inputs in the web app, then paste the new file.
+ *
+ * Target: the raised HIVE cell's mouth (BIOBUZZ field CAD), facing the robot.
+ * Inputs: launch ${p.angle.toFixed(1)} deg, exit height ${p.exitH.toFixed(1)} in, max ${p.maxEntry.toFixed(0)} deg into the cell,
+ *         flywheel ${p.fd} mm + ${p.rd} mm rollers (${p.fp}T/${p.rp}T), efficiency ${p.eff.toFixed(2)},
+ *         ball ${p.ballD.toFixed(2)} in / ${p.mass} g, drag coefficient ${p.cd.toFixed(2)}, max usable ${p.maxRpm} rpm,
+ *         ${p.use.toFixed(0)}% of each scoring window used to keep the RPM steady.
+ */
+public final class ShotTable {
+
+    private ShotTable() {}
+
+    /**
+     * Horizontal distance from the turret to the middle of the raised cell's mouth, inches
+     * (sorted, smallest first).
+     */
+    public static final double[] DISTANCE_IN = {${col(r => r.d, 0)}
+    };
+
+    /** Flywheel speed for that distance. */
+    public static final double[] RPM = {${col(r => Math.round(r.rpm), 0)}
+    };
+
+    /** Slowest flywheel speed that still scores from that distance (ball clears the lower lip). */
+    public static final double[] RPM_MIN = {${col(r => Math.ceil(r.lo), 0)}
+    };
+
+    /** Fastest flywheel speed that still scores from that distance (ball clears the upper lip). */
+    public static final double[] RPM_MAX = {${col(r => Math.floor(r.hi), 0)}
+    };
+
+    /** How long the ball takes to reach the cell mouth, seconds (for shoot on the move). */
+    public static final double[] TIME_OF_FLIGHT_SEC = {${col(r => Math.round(r.t * 1000) / 1000, 3)}
+    };
+}
+`;
+}
+
+let cal = store.get('shotcalc3-cal') || [{ d: 72, rpm: 3000 }, { d: 120, rpm: 3300 }];
+function drawCal() {
+  const rf = p.fd / 2000, rr = p.rd / 2000 * (p.fp / p.rp), effs = [];
+  $('calRows').innerHTML = cal.map((c, i) => {
+    const need = lookup(rows, c.d, 'vc'), ideal = c.rpm * 2 * Math.PI / 60 * (rf + rr) / 2, e = need / ideal;
+    if (Number.isFinite(e) && rows.some(r => !r.problem && !r.capped && Math.abs(r.d - c.d) < 1)) effs.push(e);
+    return `<tr><td><input type="number" data-i="${i}" data-k="d" value="${c.d}" aria-label="Distance"></td><td><input type="number" data-i="${i}" data-k="rpm" value="${c.rpm}" aria-label="Middle RPM"></td><td>${f1(e, 3)}</td><td><button data-del="${i}" aria-label="Remove shot">Remove</button></td></tr>`;
+  }).join('');
+  const avg = effs.length ? effs.reduce((a, b) => a + b, 0) / effs.length : NaN;
+  $('calOut').textContent = effs.length ? `Average of ${effs.length} shot${effs.length > 1 ? 's' : ''}: ${avg.toFixed(3)} (now ${p.eff.toFixed(3)}).` : 'Enter shots at distances inside the table range.';
+  $('calUse').dataset.avg = avg;
+}
+
+function update() {
+  p = P(); rows = buildTable(p);
+  if (!rows.length) { $('status').textContent = '"From" must be smaller than "To" in the Table settings.'; $('status').style.color = 'var(--red)'; $('java').textContent = '// Fix the Table settings first.'; return; }
+  const d = Math.min(rows[rows.length - 1].d, Math.max(rows[0].d, +$('dist').value)), r = rows.find(r => r.d === d);
+  $('dist').min = rows[0].d; $('dist').max = rows[rows.length - 1].d; $('dist').value = d; $('distOut').textContent = `${d} in`;
+  const good = r && !r.problem;
+  $('oRpm').textContent = good ? f1(r.rpm) : '–'; $('oW').textContent = good ? `${f1(r.lo)}–${f1(r.hi)}` : '–'; $('oT').textContent = good ? f1(r.t, 2) : '–'; $('oE').textContent = good ? f1(r.entry, 0) : '–';
+  const best = bestRun();
+  $('status').textContent = (good ? `Goes in ${f1(Math.abs(r.miss), 1)} in ${r.miss >= 0 ? 'above' : 'below'} the middle of the mouth. ` : `No shot at ${d} in: ${r ? r.problem : 'out of range'}. `) + (best.length ? `The table covers ${best[0].d} to ${best[best.length - 1].d} in.` : 'No distance works with these settings.');
+  $('status').style.color = good ? '' : 'var(--red)';
+  if (best.length) {
+    const span = k => Math.max(...best.map(r => r[k])) - Math.min(...best.map(r => r[k]));
+    $('spread').textContent = `Over the table: the robot's RPM moves ${f1(span('rpm'))} rpm in total (${f1(Math.min(...best.map(r => r.rpm)))}–${f1(Math.max(...best.map(r => r.rpm)))}). Aiming for the middle of every window would move it ${f1(span('mid'))} rpm.`;
+  } else $('spread').textContent = '';
+  $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="4">${r.problem}</td></tr>`
+    : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td></tr>`).join('');
+  $('java').textContent = javaFile(); $('angTbl').hidden = true;
+  // the moving grid takes about half a second: do it after this frame is drawn, and only the latest request
+  const job = ++moveJob; $('javaMove').textContent = 'Calculating…';
+  setTimeout(() => { if (job === moveJob) $('javaMove').textContent = javaMoving(buildMoving(p, rows)); }, 30);
+  drawSide(); drawCurve(); drawTop(); drawCal();
+  const sv = {}; FIELDS.forEach(([, l]) => l.forEach(([id]) => sv[id] = $(id).value)); store.set('shotcalc5', sv);
+}
+
+let queued = false, moveJob = 0;
+const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } };
+document.addEventListener('input', e => {
+  if (e.target.dataset.k) { cal[+e.target.dataset.i][e.target.dataset.k] = parseFloat(e.target.value) || 0; store.set('shotcalc3-cal', cal); drawCal(); return; }
+  if (['mSpeed', 'mDir', 'mLat'].includes(e.target.id)) { drawTop(); return; }
+  later();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ball) { $('ballD').value = b.dataset.ball; $('mass').value = b.dataset.mass; later(); }
+  else if (b.dataset.del) { cal.splice(+b.dataset.del, 1); store.set('shotcalc3-cal', cal); drawCal(); }
+  else if (b.id === 'calAdd') { cal.push({ d: +$('dist').value, rpm: Math.round(lookup(rows, +$('dist').value, 'mid')) || 3000 }); store.set('shotcalc3-cal', cal); drawCal(); }
+  else if (b.id === 'calUse') { const a = parseFloat(b.dataset.avg); if (Number.isFinite(a)) { $('eff').value = a.toFixed(3); later(); } }
+  else if (b.id === 'angles') compareAngles();
+  else if (b.id === 'reset') { FIELDS.forEach(([, l]) => l.forEach(([id, , def]) => $(id).value = def)); later(); }
+  else if (b.id === 'copyMove') { navigator.clipboard.writeText($('javaMove').textContent).then(() => $('copiedMove').textContent = 'Copied.', () => $('copiedMove').textContent = 'Copy blocked: select the text below instead.'); }
+  else if (b.id === 'copy') { navigator.clipboard.writeText($('java').textContent).then(() => $('copied').textContent = 'Copied.', () => $('copied').textContent = 'Copy blocked: select the text below instead.'); }
+});
+const ro = new ResizeObserver(() => { drawSide(); drawCurve(); drawTop(); });
+['side', 'curve', 'top'].forEach(id => ro.observe($(id)));
+update();
+}
+</script>
+</body>
+</html>

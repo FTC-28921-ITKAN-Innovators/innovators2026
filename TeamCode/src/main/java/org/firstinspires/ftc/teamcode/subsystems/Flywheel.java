@@ -18,29 +18,18 @@ public class Flywheel {
     public static double GEAR_RATIO = 1.0;           // flywheel turns per motor turn: direct 1:1
     public static double MAX_MOTOR_RPM = 6000.0;
 
+    /** For telemetry and the rumble only: feeding uses the shot's scoring band (inWindow). */
     public static double READY_TOLERANCE_RPM = 100.0;
     /**
-     * While shooting, this far BELOW target counts as too slow: feeding stops and the
-     * blocker closes. Bigger than READY_TOLERANCE_RPM so it doesn't flicker on and off.
+     * Feeding starts only this far INSIDE the scoring band, and stops as soon as the wheel leaves
+     * the band itself, so it doesn't flicker on and off at the edge.
      */
-    public static double TOO_SLOW_RPM = 150.0;
+    public static double WINDOW_MARGIN_RPM = 20.0;
 
-    /** RPM added or removed by each D-pad up / down press, on top of the distance speed. */
+    /** RPM added or removed by each D-pad up / down press, on top of the calculated speed. */
     public static double RPM_STEP = 100.0;
     /** The driver's adjustment can't go further than this either way. */
     public static double MAX_RPM_OFFSET = 1500.0;
-
-    /**
-     * Distance to goal (inches) -> flywheel RPM. Linear interpolation between rows.
-     * TODO: fill in by test-shooting from a few distances.
-     */
-    public static double[][] DISTANCE_TO_RPM = {
-            {36, 2800},
-            {60, 3200},
-            {84, 3600},
-            {108, 4000},
-            {132, 4400},
-    };
 
     // Hub velocity PIDF. F = 32767 / max ticks per second is REV's starting point.
     public static double P = 1.2, I = 0.12, D = 0.0;
@@ -87,19 +76,21 @@ public class Flywheel {
         rpmOffset = Math.max(rpmOffset - RPM_STEP, -MAX_RPM_OFFSET);
     }
 
-    /** B: back to the plain distance-based speed. */
+    /** B: back to the plain calculated speed. */
     public void resetRpmOffset() { rpmOffset = 0.0; }
 
     public double rpmOffset() { return rpmOffset; }
 
-    /** Call every loop with the current distance from the turret to the goal. */
-    public void update(double distanceToGoalInches) {
+    /**
+     * Call every loop.
+     * @param shotRpm flywheel speed the shot calculator worked out for this shot
+     */
+    public void update(double shotRpm) {
         if (!enabled || encoderFault) {
             targetRpm = 0.0;
         } else {
-            // Speed from the distance table plus the driver's adjustment, kept reachable
-            targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO,
-                    rpmForDistance(distanceToGoalInches) + rpmOffset));
+            // Calculated speed plus the driver's adjustment, kept reachable
+            targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO, shotRpm + rpmOffset));
         }
 
         double tps = flywheelRpmToTicksPerSecond(targetRpm);
@@ -166,24 +157,28 @@ public class Flywheel {
                 && Math.abs(currentRpm() - targetRpm) <= READY_TOLERANCE_RPM;
     }
 
-    /** Spinning, but dropped well below its target (e.g. right after a shot). */
-    public boolean tooSlow() {
-        return enabled && targetRpm > 0 && currentRpm() < targetRpm - TOO_SLOW_RPM;
+    /**
+     * True when the wheel's ACTUAL speed is inside the band that scores from here, with
+     * WINDOW_MARGIN_RPM to spare. The driver's D-pad adjustment moves the band with the target:
+     * it is there to correct the model, so the band follows it.
+     */
+    public boolean inWindow(double minRpm, double maxRpm) {
+        if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return false;
+        double rpm = currentRpm();
+        return rpm >= minRpm + rpmOffset + WINDOW_MARGIN_RPM && rpm <= maxRpm + rpmOffset - WINDOW_MARGIN_RPM;
+    }
+
+    /**
+     * True when the wheel is too slow or too fast to score from here (e.g. it dropped after a
+     * shot, or is still slowing down after the robot moved closer), or there is no band.
+     */
+    public boolean outsideWindow(double minRpm, double maxRpm) {
+        if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return true;
+        double rpm = currentRpm();
+        return rpm < minRpm + rpmOffset || rpm > maxRpm + rpmOffset;
     }
 
     private static double flywheelRpmToTicksPerSecond(double flywheelRpm) {
         return flywheelRpm / GEAR_RATIO * TICKS_PER_REV / 60.0;
-    }
-
-    static double rpmForDistance(double distance) {
-        double[][] t = DISTANCE_TO_RPM;
-        if (distance <= t[0][0]) return t[0][1];
-        for (int i = 1; i < t.length; i++) {
-            if (distance <= t[i][0]) {
-                double f = (distance - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
-                return t[i - 1][1] + f * (t[i][1] - t[i - 1][1]);
-            }
-        }
-        return t[t.length - 1][1];
     }
 }

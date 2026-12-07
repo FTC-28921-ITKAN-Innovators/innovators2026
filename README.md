@@ -41,9 +41,9 @@ The alliance sets which goal the turret aims at and where the robot starts. Apar
 | Right bumper (hold) | Precision driving (slow) |
 | **Left trigger** (hold) | Intake |
 | Left bumper (hold) | Outtake (spit balls out) |
-| **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds once the flywheel is at speed **and** the turret is on the goal. If the flywheel drops more than 150 RPM below its target, feeding stops and the blocker closes until it's back up to speed |
+| **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
 | A | Flywheel on/off |
-| D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed it picks from the distance to the goal) |
+| D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed the shot table picks) |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Y | Clear a turret fault |
@@ -69,6 +69,36 @@ The driver and the operator both change the same aim adjustment, which shows on 
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
   - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret forward and hold the right stick button for 1 s.
+
+### How shots are worked out
+
+Shots come from a **physics model of the shooter**, so there's no distance table to tune by hand.
+
+- **On the robot** there is no physics. It reads two generated tables and interpolates between rows each loop (`shooting/ShotCalculator.java`):
+  - `shooting/ShotTable.java`: flywheel RPM, the **scoring band** (slowest and fastest RPM that still go in) and time of flight for each distance.
+  - `shooting/MovingShotTable.java`: the shoot-on-the-move changes (see below).
+- **The table is made by the shot calculator web app**, [`tools/shot-calculator/index.html`](tools/shot-calculator/index.html). Open it in any browser. It models the ball's flight with gravity and air drag at the shooter's fixed launch angle, and turns exit speed into RPM from the roller sizes:
+  - 72 mm flywheel and three 16 mm counter rollers, belted 50T to 35T.
+  - ball speed = efficiency × (flywheel surface speed + roller surface speed) / 2.
+- **Target: the raised HIVE cell.** Its shape comes from the official BIOBUZZ field CAD:
+  - the pivot is 1.117 m up and the beam tilts 30°;
+  - the raised cell's mouth faces the robot, tilted up 30°, from about 53 to 66 in high.
+
+  The table distance is measured flat on the floor, from the turret to the middle of that mouth. For each distance the app finds the **window**: every RPM that lands the ball between the lips, with room for the ball's size, at no more than 60° off the cell's axis. The HIVE drawing and the mouth-crossing test follow the community [Deflector Sim](https://40-60magnesiumtoalluminiumratio.github.io/pollen-shooter-sim/). That sim models a deflector shooter, so only the HIVE part is used here.
+- **Steady RPM:** the robot doesn't aim at the middle of every window. The app draws the flattest RPM line that stays inside the middle part of each window (*Share of each window used*, 50% by default), so the flywheel barely has to speed up or slow down as you drive around. At a 66° launch angle each window is only about 150–290 rpm wide, so the RPM still has to climb with distance: from about 2600 at 32 in to 3400 at 110 in. Leveling cuts the total swing from 895 to 784 rpm. *Compare launch angles* shows how much other angles would swing.
+- **Field distances only:** the field is 144 in square with the HIVE in the middle, so the turret can't get much more than about 90 in from the cell. The table stops at 110 in, which leaves some margin.
+- **Shoot on the move, solved exactly:** the ball leaves with its launch velocity **plus** the robot's velocity, and drag acts on that real speed. The web app flies that full 3D shot for every distance, every speed toward or away from the cell (±60 in/s) and every sideways speed (0–60 in/s). For each one it finds the turret lead and RPM that drop the ball in the same spot of the mouth as a standing shot, and the band that still scores.
+  - The robot splits its turret's velocity into "toward the cell" and "sideways" and looks up the change. It also predicts the release point 0.1 s ahead (`LATENCY_SEC`).
+  - This replaces the usual *virtual goal* shortcut (aim at the goal shifted by velocity × standing flight time). The shortcut gets the lead 2–3° wrong sideways, and backing away it runs off the end of the table.
+  - Faster than 60 in/s either way, or any motion the ball can't score from (like driving at the HIVE from close in), and it won't shoot.
+- **Only shoots when it can score:** it won't feed outside the table's distances (closer than 32 in is too close to the HIVE: the ball can't get into the mouth), or while the flywheel's actual speed is outside the scoring band. Feeding starts once the speed is 20 rpm inside the band (`WINDOW_MARGIN_RPM`) and stops as soon as it leaves it. The driver's D-pad adjustment moves the band along with the target. Telemetry shows why it isn't shooting.
+
+To change the shooter or recalibrate:
+1. Open the web app and enter the real geometry: launch angle, exit height (ball centre as it leaves the rollers), ball.
+2. Take test shots from a few distances. At each one, find the slowest and fastest RPM that go in, and enter the RPM halfway between them under *Calibrate*. Then press *Use average efficiency*.
+3. Press *Copy ShotTable.java* and replace the whole `ShotTable.java` with it. Do the same with *Copy MovingShotTable.java*. Rebuild and deploy.
+
+This follows FRC 4414 HighTide's approach: physics worked out offline, one speed ratio calibrated from real shots, and the launch angle measured from slow-motion video. They have an adjustable hood and fit polynomials. This shooter has a fixed angle, so it uses lookup tables, and solves moving shots as full 3D flights instead.
 
 ---
 
@@ -146,12 +176,17 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center.
 
 **4. Shooter**
-- [ ] `Flywheel.java`: `DISTANCE_TO_RPM` table (test-shoot from a few distances), `RPM_STEP` (how much each D-pad press changes the speed), and PIDF if the speed doesn't hold.
+- [ ] **Shot table** (see [How shots are worked out](#how-shots-are-worked-out)):
+  - Launch angle is set to **66.0°**, which is **assumed**. CAD shows a line at 24.01° from horizontal, and the ball leaves at right angles to the line through the flywheel and counter roller axles. Check that the 24° line is that one, and check the angle against slow-motion video of a real shot. A real 24° launch could not reach the raised cell from anywhere on the field.
+  - In the web app, set the real exit height and weigh a ball.
+  - Calibrate the efficiency from test shots, then paste the new `ShotTable.java`. The table in the repo now uses **placeholder geometry**.
+- [ ] `ShotCalculator.java`: `LATENCY_SEC` (shoot on the move). `Flywheel.java`: `WINDOW_MARGIN_RPM`.
+- [ ] `Flywheel.java`: `RPM_STEP` (how much each D-pad press changes the speed), and PIDF if the speed doesn't hold.
 - [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`.
 - [ ] `Flower.java`: `POSITION_A` and `POSITION_B`.
 
 **5. Field** (`FieldConstants.java`)
-- [ ] `BLUE_GOAL` and `RED_GOAL`. Easiest way: drive the turret right up to each goal and copy the X/Y from telemetry.
+- [ ] `BLUE_GOAL` and `RED_GOAL`. **They're still last season's corner positions.** They should be the middle of the raised cell's mouth, seen from above: about 15.7 in from the HIVE pivot toward the robot, along the beam. The raised cell switches ends each time a HIVE tips. Take the positions from the official field CAD, or drive the turret up to each cell and copy the X/Y from telemetry.
 - [ ] `BLUE_START` and `RED_START`, with the heading pointing away from that alliance's drivers.
 
 ---
@@ -170,10 +205,14 @@ teamcode/
 │   └── RedRobotCentricTeleOp.java
 ├── subsystems/
 │   ├── Turret.java               auto-aim, wrap-around, fault protection
-│   ├── Flywheel.java             velocity control, distance table, D-pad speed adjust
+│   ├── Flywheel.java             velocity control, D-pad speed adjust
 │   ├── Intake.java
 │   ├── Blocker.java
 │   └── Flower.java
+├── shooting/
+│   ├── ShotCalculator.java       table lookups, shoot on the move
+│   ├── ShotTable.java            GENERATED by tools/shot-calculator: standing shots
+│   └── MovingShotTable.java      GENERATED by tools/shot-calculator: moving shots
 ├── pedro/
 │   ├── Constants.java            drivetrain, Pinpoint and Foresight config
 │   └── Tuning.java               AutoTune entries
