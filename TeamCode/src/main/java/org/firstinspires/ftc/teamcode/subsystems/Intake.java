@@ -1,0 +1,65 @@
+package org.firstinspires.ftc.teamcode.subsystems;
+
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+
+/**
+ * Two SWYFT 5.18:1 motors that intake and feed the shooter. They spin in opposite
+ * directions: the second motor is reversed in software, so the same power value
+ * turns them opposite ways.
+ */
+public class Intake {
+
+    // TODO: if the motors fight each other or spin the wrong way, flip these
+    public static DcMotorSimple.Direction LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE;
+
+    public static double INTAKE_POWER = 1.0;
+    public static double OUTTAKE_POWER = -0.8;
+    public static double FEED_POWER = 1.0;   // pushing rings/balls into the flywheel
+
+    public enum State { STOPPED, INTAKING, OUTTAKING, FEEDING }
+
+    private final DcMotorEx left;
+    private final DcMotorEx right;
+    private State state = State.STOPPED;
+    private double lastPower = Double.NaN;
+
+    public Intake(HardwareMap hardwareMap) {
+        left = hardwareMap.get(DcMotorEx.class, "intakeLeft");
+        right = hardwareMap.get(DcMotorEx.class, "intakeRight");
+
+        for (DcMotorEx m : new DcMotorEx[]{left, right}) {
+            m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
+        left.setDirection(LEFT_DIRECTION);
+        right.setDirection(RIGHT_DIRECTION);
+    }
+
+    public void intake() { set(State.INTAKING); }
+    public void outtake() { set(State.OUTTAKING); }
+    public void feed() { set(State.FEEDING); }
+    public void stop() { set(State.STOPPED); }
+
+    public State state() { return state; }
+
+    private void set(State newState) {
+        state = newState;
+        double power;
+        switch (newState) {
+            case INTAKING:  power = INTAKE_POWER; break;
+            case OUTTAKING: power = OUTTAKE_POWER; break;
+            case FEEDING:   power = FEED_POWER; break;
+            default:        power = 0.0;
+        }
+        // Only talk to the hub when the power actually changes (keeps loops fast)
+        if (power != lastPower) {
+            left.setPower(power);
+            right.setPower(power);
+            lastPower = power;
+        }
+    }
+}

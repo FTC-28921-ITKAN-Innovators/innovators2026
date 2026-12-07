@@ -79,3 +79,11 @@ lint/generated/
 lint/outputs/
 lint/tmp/
 # lint/reports/
+# Secrets and signing keys: never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+*.key

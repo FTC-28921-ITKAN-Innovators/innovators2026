@@ -1,0 +1,271 @@
+package org.firstinspires.ftc.teamcode.subsystems;
+
+import com.pedropathing.math.Pose;
+import com.pedropathing.utils.Angle;
+import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
+
+/**
+ * Turret: 4 SWYFT continuous-rotation servos (28T) drive the 56T turret gear.
+ * A REV Through Bore Encoder V2 on a 26T gear meshes with the turret gear and is
+ * read in quadrature through a motor encoder port.
+ *
+ * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
+ * matching Pedro's heading convention.
+ *
+ * Safety: if the turret pushes hard without moving (dead encoder, hard stop) or ends up
+ * well past its limits (encoder sign wrong), it FAULTS and stops. Press Y to clear.
+ */
+public class Turret {
+
+    // ---- Hardware geometry ----
+    public static double ENCODER_TICKS_PER_REV = 8192.0;   // REV Through Bore V2, quadrature
+    public static double TURRET_TEETH = 56.0;
+    public static double ENCODER_GEAR_TEETH = 26.0;
+    public static double SERVO_GEAR_TEETH = 28.0;
+    public static double SERVO_FREE_RPM = 161.0;            // SWYFT CR servo, "Speed" version
+
+    /** Encoder ticks per turret degree: 8192 * 56/26 / 360 = about 49. */
+    public static double TICKS_PER_DEGREE =
+            ENCODER_TICKS_PER_REV * (TURRET_TEETH / ENCODER_GEAR_TEETH) / 360.0;
+    /** Turret top speed at full servo power: 161 RPM * 28/56 = about 483 deg/s. */
+    public static double MAX_DEG_PER_SEC =
+            SERVO_FREE_RPM * (SERVO_GEAR_TEETH / TURRET_TEETH) * 360.0 / 60.0;
+
+    // ---- Directions (TODO: check on the robot) ----
+    /** +1 or -1 so that turning the turret LEFT makes the angle go UP. */
+    public static int ENCODER_SIGN = 1;
+    /**
+     * One direction for ALL four servos, so they always spin the same way and never fight.
+     * Flip it if positive power turns the turret RIGHT instead of LEFT.
+     */
+    public static DcMotorSimple.Direction SERVO_DIRECTION = DcMotorSimple.Direction.FORWARD;
+
+    // ---- Limits: one full turn (360 degrees) of travel. When the goal crosses a limit the
+    // turret wraps straight back around the other way to keep tracking it. ----
+    public static double MIN_ANGLE = -180.0;
+    public static double MAX_ANGLE = 180.0;
+
+    /** Turret pivot position relative to robot center, inches (forward, left). */
+    public static double PIVOT_FORWARD_IN = 0.0;
+    public static double PIVOT_LEFT_IN = 0.0;
+
+    // ---- Controller (TODO: tune) ----
+    public static double KP = 0.02;           // power per degree of error
+    public static double KD = 0.0008;         // power per (degree/second) of turret speed
+    public static double KS = 0.04;           // power to overcome friction (ramped in near target)
+    public static double ROBOT_TURN_FF = 1.0; // 0..1: counter-rotate while the robot spins (lower if it overshoots)
+    public static double MAX_POWER = 1.0;
+    public static double ON_TARGET_DEG = 2.0;
+    public static double TRIM_STEP_DEG = 2.0;
+
+    // ---- Fault detection ----
+    // Stall: the power sent should have moved the turret STALL_EXPECTED_DEG by now, but the
+    // encoder moved less than STALL_MIN_DEG (and at least STALL_TIME_SEC has passed).
+    /** TODO: set to the smallest power that just starts the turret moving. */
+    public static double STALL_DEADBAND = 0.08;
+    public static double STALL_EXPECTED_DEG = 20.0;
+    public static double STALL_TIME_SEC = 0.5;
+    public static double STALL_MIN_DEG = 1.0;
+    public static double RUNAWAY_MARGIN_DEG = 20.0; // this far past a limit = runaway
+
+    private final CRServo[] servos = new CRServo[4];
+    private final DcMotorEx encoder;
+    private final ElapsedTime loopTimer = new ElapsedTime();
+    private final ElapsedTime stallTimer = new ElapsedTime();
+
+    private double targetAngle = 0.0;
+    private double trim = 0.0;
+    private double lastAngle = 0.0;
+    private double lastPower = Double.NaN;
+    private boolean reachable = true;
+    private double stallStartAngle = 0.0;
+    private double stallExpectedDeg = 0.0;
+    private boolean started = false;
+    private String fault = null;
+
+    public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
+        for (int i = 0; i < servos.length; i++) {
+            servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));
+            servos[i].setDirection(SERVO_DIRECTION);   // same for all four
+        }
+        // The encoder lives on a motor port; the "motor" there is just a name for it.
+        encoder = hardwareMap.get(DcMotorEx.class, "turretEncoder");
+        if (zeroEncoder) {
+            zero();
+        } else {
+            encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        }
+        loopTimer.reset();
+    }
+
+    /** Call only with the turret pointing straight forward. Also clears a fault. */
+    public void zero() {
+        encoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        targetAngle = 0.0;
+        trim = 0.0;
+        lastAngle = 0.0;
+        resetStall(0.0);
+        fault = null;
+    }
+
+    public double angle() {
+        return ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
+    }
+
+    /** Clear a fault so the turret starts tracking again (Y button). */
+    public void clearFault() {
+        double now = angle();
+        lastAngle = now;
+        resetStall(now);
+        fault = null;
+    }
+
+    public void trimLeft() { trim += TRIM_STEP_DEG; }
+    public void trimRight() { trim -= TRIM_STEP_DEG; }
+    public double trim() { return trim; }
+
+    public double targetAngle() { return targetAngle; }
+
+    /** Null when healthy, otherwise why the turret stopped itself. */
+    public String fault() { return fault; }
+
+    /** Aimed well enough to shoot. False while the goal is outside the turret's range. */
+    public boolean onTarget() {
+        return fault == null
+                && reachable
+                && Math.abs(targetAngle - angle()) <= ON_TARGET_DEG;
+    }
+
+    /** Field position of the turret pivot. */
+    public static Pose pivotPose(Pose robot) {
+        double c = Math.cos(robot.heading()), s = Math.sin(robot.heading());
+        return new Pose(
+                robot.x() + PIVOT_FORWARD_IN * c - PIVOT_LEFT_IN * s,
+                robot.y() + PIVOT_FORWARD_IN * s + PIVOT_LEFT_IN * c,
+                robot.heading());
+    }
+
+    public static double distanceToGoal(Pose robot, Pose goal) {
+        Pose pivot = pivotPose(robot);
+        return Math.hypot(goal.x() - pivot.x(), goal.y() - pivot.y());
+    }
+
+    /**
+     * Call every loop. The turret always tracks the goal.
+     * @param robot        current robot pose (Pedro, radians)
+     * @param robotOmega   robot turn rate, rad/s (counterclockwise positive)
+     * @param goal         point to aim at
+     */
+    public void update(Pose robot, double robotOmega, Pose goal) {
+        double current = angle();
+        if (!started) {
+            // INIT may have lasted a long time: start the timers and history fresh
+            started = true;
+            loopTimer.reset();
+            lastAngle = current;
+            resetStall(current);
+        }
+        double dt = Math.max(loopTimer.seconds(), 1e-3);
+        loopTimer.reset();
+        double velocity = (current - lastAngle) / dt;
+        lastAngle = current;
+
+        if (fault == null && (current > MAX_ANGLE + RUNAWAY_MARGIN_DEG
+                || current < MIN_ANGLE - RUNAWAY_MARGIN_DEG)) {
+            fault = "past its limit: check ENCODER_SIGN / servo directions,"
+                    + " then point it forward and hold RS 1 s to re-zero";
+        }
+        if (fault != null) {
+            setPower(0.0);
+            return;
+        }
+
+        Pose pivot = pivotPose(robot);
+        double fieldAngle = Math.atan2(goal.y() - pivot.y(), goal.x() - pivot.x());
+        double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim;
+        targetAngle = chooseAimAngle(desired, current);
+
+        double error = targetAngle - current;
+        // Derivative on measurement: no kick when the target jumps
+        double power = KP * error - KD * velocity
+                + Math.copySign(KS * Math.min(1.0, Math.abs(error) / ON_TARGET_DEG), error);
+        if (reachable) {
+            // Robot spinning left means the turret must spin right to keep its aim
+            power += ROBOT_TURN_FF * (-Math.toDegrees(robotOmega) / MAX_DEG_PER_SEC);
+        }
+
+        // Never push further past a limit
+        if ((power > 0 && current >= MAX_ANGLE) || (power < 0 && current <= MIN_ANGLE)) {
+            power = 0.0;
+        }
+        power = Range.clip(power, -MAX_POWER, MAX_POWER);
+
+        checkStall(current, power, dt);
+        setPower(fault == null ? power : 0.0);
+    }
+
+    /**
+     * The same direction can be reached as desired, desired + 360 or desired - 360.
+     * Pick the one inside the limits that is closest to where the turret is now. When the
+     * goal crosses a limit, the only choice left is the other way round: the turret wraps
+     * back around. Sets {@link #reachable}.
+     */
+    private double chooseAimAngle(double desired, double current) {
+        double best = Double.NaN;
+        for (int k = -2; k <= 2; k++) {
+            double candidate = desired + 360.0 * k;
+            if (candidate < MIN_ANGLE || candidate > MAX_ANGLE) continue;
+            if (Double.isNaN(best) || Math.abs(candidate - current) < Math.abs(best - current)) {
+                best = candidate;
+            }
+        }
+        if (Double.isNaN(best)) {
+            // Range smaller than a full turn and the goal is in the gap: wait at the near limit
+            reachable = false;
+            return current >= 0 ? MAX_ANGLE : MIN_ANGLE;
+        }
+        reachable = true;
+        return best;
+    }
+
+    /** False only if the limits are set to less than a full turn and the goal is in the gap. */
+    public boolean goalInRange() { return reachable; }
+
+    /**
+     * Adds up how far the power sent should have turned the turret. If that is well past
+     * STALL_EXPECTED_DEG while the encoder barely moved, the encoder is dead or the turret
+     * is jammed. Catches small powers too, so a dead encoder can't creep and wrap the wires.
+     */
+    private void checkStall(double current, double power, double dt) {
+        double drive = Math.abs(power) - STALL_DEADBAND;
+        if (drive <= 0.0 || Math.abs(current - stallStartAngle) >= STALL_MIN_DEG) {
+            resetStall(current);   // not really pushing, or it is moving: all good
+            return;
+        }
+        stallExpectedDeg += drive * MAX_DEG_PER_SEC * dt;
+        if (stallExpectedDeg > STALL_EXPECTED_DEG && stallTimer.seconds() > STALL_TIME_SEC) {
+            fault = "stalled: encoder unplugged or turret jammed (press Y to retry)";
+        }
+    }
+
+    private void resetStall(double current) {
+        stallStartAngle = current;
+        stallExpectedDeg = 0.0;
+        stallTimer.reset();
+    }
+
+    public void stop() { setPower(0.0); }
+
+    private void setPower(double power) {
+        if (Math.abs(power - lastPower) < 0.005) return;   // skip tiny changes, saves loop time
+        for (CRServo servo : servos) servo.setPower(power);
+        lastPower = power;
+    }
+}

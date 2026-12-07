@@ -1,0 +1,55 @@
+package org.firstinspires.ftc.teamcode.subsystems;
+
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.ElapsedTime;
+
+/**
+ * SWYFT servo that blocks balls from reaching the flywheel. Closed by default,
+ * opened only while shooting with the flywheel at speed.
+ */
+public class Blocker {
+
+    // TODO: find these with a servo tester or by trying values
+    public static double CLOSED_POS = 0.0;
+    public static double OPEN_POS = 0.5;
+    /** Time for the servo to swing open before the intake starts pushing. */
+    public static double OPEN_TIME_SEC = 0.15;
+
+    private final Servo servo;
+    private final ElapsedTime sinceOpened = new ElapsedTime();
+    private boolean open;
+
+    public Blocker(HardwareMap hardwareMap) {
+        // No position is sent here: servos must not move during INIT.
+        servo = hardwareMap.get(Servo.class, "blocker");
+    }
+
+    /** Call at Start: sends the closed position for the first time. */
+    public void start() {
+        servo.setPosition(CLOSED_POS);
+        open = false;
+    }
+
+    public void open() {
+        if (!open) {
+            servo.setPosition(OPEN_POS);
+            sinceOpened.reset();
+            open = true;
+        }
+    }
+
+    public void close() {
+        if (open) {
+            servo.setPosition(CLOSED_POS);
+            open = false;
+        }
+    }
+
+    public boolean isOpen() { return open; }
+
+    /** True once the blocker has had time to physically get out of the way. */
+    public boolean fullyOpen() {
+        return open && sinceOpened.seconds() >= OPEN_TIME_SEC;
+    }
+}
