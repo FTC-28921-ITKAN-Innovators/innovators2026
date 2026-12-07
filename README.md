@@ -94,7 +94,7 @@ Shots come from a **physics model of the shooter**, so there's no distance table
   - *Moving shots at this distance* in the web app lists the RPM and turret lead for each speed, toward, away and sideways.
   - This replaces the usual *virtual goal* shortcut (aim at the goal shifted by velocity × standing flight time). The shortcut gets the lead 2–3° wrong sideways, and backing away it runs off the end of the table.
   - Faster than 75 in/s either way, or any motion the ball can't score from (like driving at the HIVE from close in), and it won't shoot.
-  - **Robot weight (20 lb)** doesn't change where the ball goes: the ball keeps the robot's velocity whatever the robot weighs. It only sets the recoil (about 0.3 in/s per shot, too small to matter) and how fast the robot can change speed (`MAX_ACCEL_IN_PER_SEC2`, 100 in/s²).
+  - **Robot weight (25 lb)** doesn't change where the ball goes: the ball keeps the robot's velocity whatever the robot weighs. It only sets the recoil (about 0.2 to 0.26 in/s per shot, too small to matter) and how fast the robot can change speed (`MAX_ACCEL_IN_PER_SEC2`, 100 in/s²).
 - **Only shoots when it can score:** it won't feed outside the table's distances (closer than 31 in is too close to the HIVE: the ball can't get into the mouth), or while the flywheel's actual speed is outside the scoring band. Feeding starts once the speed is 20 rpm inside the band (`WINDOW_MARGIN_RPM`) and stops as soon as it leaves it. The driver's D-pad adjustment moves the band along with the target. Telemetry shows why it isn't shooting.
 
 To change the shooter or recalibrate:

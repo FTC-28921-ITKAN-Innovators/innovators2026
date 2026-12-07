@@ -12,7 +12,7 @@ The robot has:
 - a 72 mm flywheel UNDER the ball, three 16 mm counter rollers on top, belted 50T : 35T, 1:1 from a 6000 rpm motor, fixed launch angle;
 - an intake, a blocker and a "flower" mechanism.
 
-The robot weighs about 20 lb.
+The robot weighs about 25 lb.
 
 ## Build and test
 
@@ -48,7 +48,7 @@ Say so whenever results depend on these:
 - **Exit height** 14 in, **efficiency** 0.85 (calibrate from test shots), **ball mass** 25 g, **spinning inertia** 650 g·cm², **motor stall torque** 0.144 N·m.
 - `FieldConstants` goals are still last season's corners. They should be the middle of the raised cell's mouth seen from above, and the raised cell switches ends each time the HIVE tips.
 - Pinpoint pod offsets and the turret pivot come from robot v9-solar (X 142.25 mm, Y 0, pivot 47.9 mm forward). The Pedro Foresight constants are still untuned example values.
-- The web app opens on test settings (undershooter, 20°). The robot's tables use the robot's settings (button *Use the robot's table settings*). Don't regenerate the tables from test settings.
+- The web app opens on test settings (undershooter, 70°, which is 20° from vertical). The robot's tables use the robot's settings (button *Use the robot's table settings*). Don't regenerate the tables from test settings.
 - The cell mouth is treated as facing the robot. Off the HIVE beam's axis, the real opening is narrower.
 
 ## Working rules for this repo

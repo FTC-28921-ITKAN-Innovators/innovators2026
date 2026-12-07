@@ -36,7 +36,7 @@ public class ShotCalculator {
     public static double ACCEL_SMOOTHING = 0.2;
     /**
      * The robot can't change speed faster than this (inches per second squared); anything bigger
-     * is sensor noise. ~100 for this 20 lb robot (Pedro's measured decelerations are 85-105).
+     * is sensor noise. ~100 for this 25 lb robot (Pedro's measured decelerations are 85-105).
      */
     public static double MAX_ACCEL_IN_PER_SEC2 = 100.0;
     /** Accelerations smaller than this are treated as zero (pose noise at a standstill), in/s^2. */
