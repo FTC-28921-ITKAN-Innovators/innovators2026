@@ -78,6 +78,21 @@ The driver's controller **rumbles** when the flywheel reaches its target speed.
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
+### No-turret TeleOps (turret encoder not fitted)
+
+For driving and shooting before the turret encoder is on the robot. There are four of them, next to the turret ones: **Blue Field Centric (no turret)**, **Blue Robot Centric (no turret)**, **Red Field Centric (no turret)** and **Red Robot Centric (no turret)**. The four turret TeleOps above are unchanged.
+
+- **The turret stays still.** Its 4 servos get the "stop" signal from INIT on, so they resist turning instead of spinning freely (with no signal they'd turn freely). How firmly depends on the servos, so check by hand. The turret encoder isn't used at all, so it can stay unplugged. Point the turret **straight out the back** (away from the intake) before INIT.
+- **The code can't push the turret back if it gets knocked.** Without the encoder it can't see where the turret is. For matches, also lock it with a pin or a zip tie.
+- **The robot turns to aim.** While you hold **right trigger** (shoot), the robot turns so the back of the robot (the shooter) faces the goal, leading it when you drive. You keep driving with the left stick; the right stick's turning is ignored until you let go. It feeds only when the robot is within 2° of the aim, the flywheel is in the scoring band and the shot is possible: the same checks as with the turret.
+- **Buttons that change:** D-pad left / right moves the aim 2° per press, the operator's bumpers 0.5°. **Y** switches auto-aim off and on: with it off you turn the robot yourself, and it still only feeds once the robot is lined up. The right stick button does nothing.
+- **Telemetry** shows `Aim` (how far off the robot is, `ON TARGET`, auto-aim on or off) and `Turn rate`.
+- **Tuning** (`subsystems/HeadingAim.java`):
+  - First measure `MAX_TURN_DEG_PER_SEC`: spin in place with the right stick fully over and read `Turn rate`. The code guesses 300°/s.
+  - Then `KP` and `KD` the same way as the turret's: aim from standing still, raise `KP` if the turn is slow, raise `KD` if it swings past.
+  - `SHOOTER_FACING_DEG` is 180 (straight out the back). Change it if the turret is locked pointing another way.
+- **What a laptop simulation showed** (starting gains, drive turn rate 220–400°/s with 0.12–0.2 s of lag): a 180° turn settles in about 1 s with under 4° of overshoot. Driving past the HIVE 50 in away at 40 in/s, it stays aimed 86–97% of the time. At 60 in/s that close it is only 72%: a whole robot turns slower than a turret, so slow down to shoot on the move.
+
 ### How the turret works
 
 - It **always tracks your alliance's goal**, from anywhere on the field, using the odometry position.

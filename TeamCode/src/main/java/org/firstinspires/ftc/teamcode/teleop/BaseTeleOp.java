@@ -15,8 +15,10 @@ import org.firstinspires.ftc.teamcode.shooting.ShotCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.HeadingAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.TurretLock;
 
 import java.util.List;
 
@@ -52,6 +54,18 @@ import java.util.List;
  *
  * The turret always tracks this OpMode's alliance goal, from anywhere on the field.
  * The controller rumbles when the flywheel gets inside the band that scores.
+ *
+ * NO-TURRET versions (fixedShooter() = true, for when the turret encoder isn't fitted):
+ * the turret servos only hold the turret still, pointing out the back (HeadingAim.SHOOTER_FACING_DEG),
+ * and the whole robot turns to aim instead. Buttons that change:
+ *   Right trigger       SHOOT (hold): also turns the robot so the shooter faces the goal
+ *                       (the right stick's turning is ignored meanwhile); feeds only when
+ *                       the robot is aimed, as well as the speed and shot checks above
+ *   D-pad left / right  aim 2 degrees left / right
+ *   Y                   auto-aim on/off (off: you turn the robot yourself; it still only
+ *                       feeds once the robot is aimed)
+ *   Right stick button  nothing (no turret to re-zero)
+ *   Gamepad 2 bumpers   aim 0.5 degrees left / right
  */
 public abstract class BaseTeleOp extends OpMode {
 
@@ -76,7 +90,8 @@ public abstract class BaseTeleOp extends OpMode {
     private List<LynxModule> hubs;
     private Follower follower;
     private Intake intake;
-    private Turret turret;
+    private Turret turret;           // null in the no-turret versions
+    private TurretLock turretLock;   // only in the no-turret versions
     private Flywheel flywheel;
     private Blocker blocker;
     private Flower flower;
@@ -98,11 +113,25 @@ public abstract class BaseTeleOp extends OpMode {
     private final ElapsedTime rezeroHeld = new ElapsedTime();
     private boolean rezeroDone = false;
 
+    // No-turret versions: the robot turns to aim
+    private boolean autoAim = true;
+    private double aimTrimDeg = 0.0;
+    private double aimErrorDeg = Double.NaN;
+    private boolean aimingNow = false;
+
     /** true = field-centric driving, false = robot-centric. */
     protected abstract boolean fieldCentric();
 
     /** Which alliance this OpMode plays for: sets the goal and the start spot. */
     protected abstract FieldConstants.Alliance alliance();
+
+    /**
+     * true = no turret: the servos hold the turret still (pointing out the back) and the robot
+     * turns to aim. For driving without the turret encoder. The turret TeleOps leave this false.
+     */
+    protected boolean fixedShooter() {
+        return false;
+    }
 
     @Override
     public void init() {
@@ -120,9 +149,13 @@ public abstract class BaseTeleOp extends OpMode {
         flower = new Flower(hardwareMap);
         shotCalculator = new ShotCalculator();   // reads the generated ShotTable, no physics
 
-        turretWasZeroedHere = !OpModeStorage.turretHomed;
-        turret = new Turret(hardwareMap, turretWasZeroedHere);
-        OpModeStorage.turretHomed = true;
+        if (fixedShooter()) {
+            turretLock = new TurretLock(hardwareMap);   // never touches the turret encoder
+        } else {
+            turretWasZeroedHere = !OpModeStorage.turretHomed;
+            turret = new Turret(hardwareMap, turretWasZeroedHere);
+            OpModeStorage.turretHomed = true;
+        }
         OpModeStorage.alliance = alliance();
         // The starting pose is set in start()
     }
@@ -133,8 +166,12 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addData("Start pose", OpModeStorage.lastPose != null
                 ? "from autonomous" : "alliance start spot (place the robot there!)");
-        telemetry.addData("Turret", turretWasZeroedHere
-                ? "zeroed now: it must be pointing FORWARD" : "kept zero from earlier OpMode");
+        if (fixedShooter()) {
+            telemetry.addData("Turret", "NO TURRET: held still, it must point out the BACK");
+        } else {
+            telemetry.addData("Turret", turretWasZeroedHere
+                    ? "zeroed now: it must be pointing FORWARD" : "kept zero from earlier OpMode");
+        }
         telemetry.update();
     }
 
@@ -159,17 +196,34 @@ public abstract class BaseTeleOp extends OpMode {
         for (LynxModule hub : hubs) hub.clearBulkCache();
 
         handleButtons();
-        drive();
-
-        follower.update();
-        Pose pose = follower.pose();
 
         // Always our own alliance's goal, wherever the robot is on the field. The shot
         // calculator gives the flywheel speed and where to aim (leading the goal when moving).
         Pose goal = FieldConstants.goalFor(OpModeStorage.alliance);
-        ShotCalculator.Solution shot = shotCalculator.solve(pose, goal);
-
-        turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
+        Pose pose;
+        ShotCalculator.Solution shot;
+        if (fixedShooter()) {
+            // The robot itself aims, so the aim must be known before driving: work it out
+            // from the pose of the last update, then drive, then update.
+            pose = follower.pose();
+            shot = shotCalculator.solve(pose, goal);
+            aimErrorDeg = HeadingAim.errorDeg(pose, shot.aimPoint, aimTrimDeg);
+            boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
+            aimingNow = shooting && autoAim && !Double.isNaN(aimErrorDeg);
+            drive(aimingNow
+                    ? HeadingAim.turnPower(aimErrorDeg, Math.toDegrees(follower.velocity().omega),
+                            shot.aimRateDegPerSec)
+                    : Double.NaN);
+            follower.update();
+            turretLock.update();
+            pose = follower.pose();
+        } else {
+            drive(Double.NaN);
+            follower.update();
+            pose = follower.pose();
+            shot = shotCalculator.solve(pose, goal);
+            turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
+        }
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
 
@@ -190,6 +244,19 @@ public abstract class BaseTeleOp extends OpMode {
         if (gamepad1.dpadDownWasPressed()) flywheel.decreaseRpm();
         if (gamepad1.bWasPressed()) flywheel.resetRpmOffset();
 
+        // Flower mech
+        if (gamepad1.leftStickButtonWasPressed()) flower.toggle();
+
+        if (fixedShooter()) {
+            // No turret: Y = auto-aim on/off, D-pad and operator bumpers trim the robot's aim
+            if (gamepad1.yWasPressed()) { autoAim = !autoAim; gamepad1.rumble(RUMBLE_MS); }
+            if (gamepad1.dpadLeftWasPressed()) aimTrimDeg += HeadingAim.TRIM_STEP_DEG;
+            if (gamepad1.dpadRightWasPressed()) aimTrimDeg -= HeadingAim.TRIM_STEP_DEG;
+            if (gamepad2.leftBumperWasPressed()) aimTrimDeg += HeadingAim.FINE_TRIM_STEP_DEG;
+            if (gamepad2.rightBumperWasPressed()) aimTrimDeg -= HeadingAim.FINE_TRIM_STEP_DEG;
+            return;
+        }
+
         // Turret
         if (gamepad1.yWasPressed()) { turret.clearFault(); gamepad1.rumble(RUMBLE_MS); }
         if (!gamepad1.right_stick_button) {
@@ -206,24 +273,23 @@ public abstract class BaseTeleOp extends OpMode {
         if (gamepad1.dpadRightWasPressed()) turret.adjustTrim(-Turret.TRIM_STEP_DEG);
         if (gamepad2.leftBumperWasPressed()) turret.adjustTrim(Turret.FINE_TRIM_STEP_DEG);
         if (gamepad2.rightBumperWasPressed()) turret.adjustTrim(-Turret.FINE_TRIM_STEP_DEG);
-
-        // Flower mech
-        if (gamepad1.leftStickButtonWasPressed()) flower.toggle();
     }
 
-    private void drive() {
+    /** @param aimTurn turn power from auto-aim (replaces the right stick), or NaN for none */
+    private void drive(double aimTurn) {
         double scale = gamepad1.right_bumper ? PRECISION_SCALE : 1.0;
+        boolean aiming = !Double.isNaN(aimTurn);
 
         // Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated
         double forward = deadzone(-gamepad1.left_stick_y) * scale;
         double strafe = deadzone(-gamepad1.left_stick_x) * scale;
-        double turn = deadzone(-gamepad1.right_stick_x) * scale * TURN_SCALE;
+        double turn = aiming ? aimTurn : deadzone(-gamepad1.right_stick_x) * scale * TURN_SCALE;
 
         DrivePowers powers = fieldCentric()
                 ? ManualDrive.fieldCentric(forward, strafe, turn, follower.pose().heading() - driverForward)
                 : new DrivePowers(forward, strafe, turn);
 
-        if (autoHold) {
+        if (autoHold && !aiming) {   // holding would fight the auto-aim turn
             ManualDrive.driveOrHold(follower, powers);
         } else {
             follower.manual(powers);
@@ -238,11 +304,11 @@ public abstract class BaseTeleOp extends OpMode {
 
         // Only feed when the shot can actually go in from here: a possible shot, the wheel's
         // real speed inside the band that scores, and the turret on target
-        boolean ready = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) && turret.onTarget();
+        boolean ready = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) && aimed();
         // Hold fire: no possible shot, or the wheel left the scoring band
         boolean hold = !shot.valid || flywheel.outsideWindow(shot.minRpm, shot.maxRpm);
         // Start feeding once ready; keep feeding until the speed actually leaves the band
-        feeding = shooting && (ready || (feeding && !hold && turret.onTarget()));
+        feeding = shooting && (ready || (feeding && !hold && aimed()));
 
         if (!shooting && wasShooting) sinceShootReleased.reset();
         wasShooting = shooting;
@@ -274,6 +340,11 @@ public abstract class BaseTeleOp extends OpMode {
         }
     }
 
+    /** Turret on target, or in the no-turret versions, the robot turned to the aim. */
+    private boolean aimed() {
+        return fixedShooter() ? HeadingAim.onTarget(aimErrorDeg) : turret.onTarget();
+    }
+
     /** Rumble once each time the flywheel gets inside the band that scores. */
     private void rumbleWhenReady(ShotCalculator.Solution shot) {
         boolean atSpeed = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm);
@@ -285,7 +356,7 @@ public abstract class BaseTeleOp extends OpMode {
     }
 
     private void addTelemetry(Pose pose, ShotCalculator.Solution shot) {
-        if (turret.fault() != null) {
+        if (turret != null && turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
         if (flywheel.encoderFault()) {
@@ -299,10 +370,17 @@ public abstract class BaseTeleOp extends OpMode {
                 flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
                 flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
                 shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "");
-        telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
-                turret.angle(), turret.targetAngle(), turret.trim(),
-                turret.onTarget() ? "  ON TARGET"
-                        : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
+        if (fixedShooter()) {
+            telemetry.addData("Aim", "NO TURRET  auto-aim %s%s  off by %.1f°  trim %+.1f°%s",
+                    autoAim ? "ON" : "off", aimingNow ? " (turning)" : "", aimErrorDeg, aimTrimDeg,
+                    HeadingAim.onTarget(aimErrorDeg) ? "  ON TARGET" : "");
+            telemetry.addData("Turn rate", "%.0f°/s", Math.toDegrees(follower.velocity().omega));
+        } else {
+            telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
+                    turret.angle(), turret.targetAngle(), turret.trim(),
+                    turret.onTarget() ? "  ON TARGET"
+                            : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
+        }
         telemetry.addData("Aiming at", OpModeStorage.alliance + " goal");
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
@@ -322,7 +400,8 @@ public abstract class BaseTeleOp extends OpMode {
 
     @Override
     public void stop() {
-        turret.stop();
+        if (turret != null) turret.stop();
+        if (turretLock != null) turretLock.hold();
         intake.stop();
         flywheel.stop();
     }
