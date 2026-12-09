@@ -31,11 +31,15 @@ There are no unit tests in the repo. Shot code is checked with small desktop `ma
   - Never hand-edit the numbers. Change the web app's inputs or physics, regenerate, and paste both files.
   - The web app's physics and the Java lookup must stay consistent: the grid layout and index formula are documented in `MovingShotTable.java`.
 - **The physics, all in the web app:**
-  - gravity, quadratic drag, and spin with Magnus lift (backspin, because the flywheel is under the ball; the app can also model an undershooter with topspin and a fixed hood);
+  - gravity, quadratic drag, and spin with Magnus lift, stepped 1 ms at a time (backspin, because the flywheel is under the ball; the app can also model an undershooter with topspin and a fixed hood);
   - the real BIOBUZZ HIVE geometry from the field CAD, with the target being the raised cell's tilted mouth;
   - ball-radius clearance to the lips and side walls, and a maximum angle into the cell;
   - shoot on the move as full 3D flights with the robot's velocity added to the ball;
-  - the flywheel speed drop per ball and the recovery estimate.
+  - the flywheel speed drop per ball and the recovery estimate;
+  - the RPM is picked FRC 4414 (TideShot) style by default: the speed in the window whose weakest margin is biggest, out of speed down/up (÷ rpm wobble) and launch angle down/up (÷ angle wobble). *The steadiest RPM* (the old flattest line) is the other choice. Moving cells keep the standing shot's spot in the mouth, clamped to the middle half of the moving band.
+  - Calibration is 4414's two steps: launch angle from slow-motion video, then one parked shot sets the wheel rpm per m/s (stored as efficiency).
+  - `node tools/shot-calculator/regen.js` remakes both tables without a browser (robot settings, default efficiency); `--check` exits 1 if the committed tables are stale. It runs the page script in Node with a small fake DOM (indirect `(0, eval)`; a direct eval makes it about 10× slower).
+  - Rows whose scoring window is under 40 rpm are dropped: the robot feeds only 20 rpm inside the band (`WINDOW_MARGIN_RPM`), so it could never shoot there.
 
   Not modelled: bounces, wheel growth, battery sag. The README table "What the physics includes" lists all of this; keep it accurate.
 - **Flywheel speed control** (`subsystems/Flywheel.java`): a hybrid controller in robot code, not the hub's PIDF. Full power more than `BANG_BELOW_RPM` (150, tuned in simulation for the 5200 g·cm² wheel) under the target; feedforward (kS + kV·target, divided by battery volts) plus PI near it; motor off more than `COAST_ABOVE_RPM` over it. The control law is the hardware-free `Flywheel.Hybrid` class, checked on a laptop with a DC motor model. Its gains are untuned placeholders. `CONTROL = HUB_PIDF` is the fallback.

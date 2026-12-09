@@ -5,13 +5,14 @@ package org.firstinspires.ftc.teamcode.shooting;
  * Don't edit the numbers by hand: change the inputs in the web app, then paste the new file.
  *
  * Target: the raised HIVE cell's mouth (BIOBUZZ field CAD), facing the robot.
- * Inputs: launch 66.0 deg, exit height 14.0 in, max 60 deg into the cell,
+ * Inputs: launch 66.0 deg, exit height 14.0 in (flywheel centre 12.9 in), max 60 deg into the cell,
  *         flywheel 72 mm + 16 mm rollers (50T/35T), efficiency 0.85,
  *         ball 2.80 in / 25 g, drag coefficient 0.47, max usable 5100 rpm,
- *         50% of each scoring window used to keep the RPM steady.
- * Spin: flywheel under the ball (backspin), Magnus lift x1.00, spin decay 0.30 per second.
+ *         RPM with the most room for error (FRC 4414 style): speed wobble 60 rpm, angle wobble 1.5 deg.
+ * Flights stepped 1 ms at a time, like FRC 4414's TideShot.
+ * Spin: flywheel under the ball (backspin), counter rollers, Magnus lift x1.00, spin decay 0.30 per second.
  * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
- * (calibrate from test shots) and ball mass are assumptions.
+ * (calibrated as wheel rpm per m/s of ball speed from a parked shot) and ball mass are assumptions.
  */
 public final class ShotTable {
 
@@ -31,37 +32,37 @@ public final class ShotTable {
 
     /** Flywheel speed for that distance. */
     public static final double[] RPM = {
-            2577, 2577, 2577, 2577, 2577, 2582, 2593, 2608, 2628, 2648,
-            2669, 2691, 2716, 2742, 2769, 2796, 2823, 2851, 2878, 2906,
-            2933, 2961, 2988, 3016, 3043, 3071, 3098, 3126, 3153, 3181,
-            3209, 3236, 3264, 3291, 3319, 3346, 3374, 3401, 3429, 3456,
-            3470
+            2511, 2539, 2530, 2511, 2511, 2520, 2530, 2549, 2568, 2587,
+            2606, 2634, 2662, 2691, 2710, 2748, 2776, 2805, 2833, 2861,
+            2890, 2928, 2956, 2994, 3022, 3060, 3089, 3117, 3155, 3193,
+            3212, 3250, 3288, 3316, 3335, 3373, 3411, 3439, 3458, 3496,
+            3515
     };
 
     /** Slowest flywheel speed that still scores from that distance (ball clears the lower lip). */
     public static final double[] RPM_MIN = {
-            2464, 2407, 2379, 2379, 2379, 2388, 2398, 2417, 2445, 2464,
-            2492, 2521, 2549, 2578, 2606, 2635, 2672, 2701, 2729, 2767,
-            2796, 2824, 2862, 2890, 2928, 2957, 2985, 3023, 3051, 3089,
-            3118, 3156, 3184, 3222, 3250, 3279, 3317, 3345, 3383, 3411,
+            2464, 2417, 2388, 2379, 2379, 2388, 2407, 2426, 2445, 2464,
+            2492, 2521, 2549, 2578, 2606, 2644, 2672, 2701, 2729, 2767,
+            2796, 2833, 2862, 2890, 2928, 2957, 2995, 3023, 3051, 3089,
+            3118, 3156, 3184, 3222, 3250, 3288, 3317, 3355, 3383, 3411,
             3430
     };
 
     /** Fastest flywheel speed that still scores from that distance (ball clears the upper lip). */
     public static final double[] RPM_MAX = {
-            2624, 2671, 2652, 2643, 2643, 2652, 2662, 2671, 2690, 2709,
-            2728, 2747, 2776, 2804, 2823, 2851, 2880, 2908, 2937, 2965,
-            2994, 3022, 3050, 3079, 3107, 3145, 3174, 3202, 3230, 3268,
-            3297, 3325, 3354, 3391, 3420, 3448, 3486, 3515, 3543, 3581,
+            2615, 2671, 2652, 2643, 2643, 2652, 2662, 2671, 2690, 2709,
+            2728, 2757, 2776, 2804, 2823, 2851, 2880, 2908, 2937, 2965,
+            2994, 3022, 3050, 3079, 3117, 3145, 3174, 3202, 3230, 3268,
+            3297, 3325, 3363, 3391, 3420, 3448, 3486, 3515, 3543, 3581,
             3590
     };
 
     /** How long the ball takes to reach the cell mouth, seconds (for shoot on the move). */
     public static final double[] TIME_OF_FLIGHT_SEC = {
-            0.381, 0.417, 0.449, 0.478, 0.505, 0.530, 0.554, 0.578, 0.600, 0.622,
-            0.643, 0.664, 0.684, 0.704, 0.723, 0.742, 0.760, 0.779, 0.796, 0.814,
-            0.831, 0.847, 0.864, 0.880, 0.896, 0.912, 0.928, 0.943, 0.958, 0.974,
-            0.988, 1.003, 1.018, 1.032, 1.047, 1.061, 1.075, 1.089, 1.103, 1.116,
-            1.123
+            0.374, 0.413, 0.444, 0.471, 0.498, 0.524, 0.548, 0.572, 0.594, 0.616,
+            0.637, 0.658, 0.679, 0.699, 0.717, 0.737, 0.755, 0.774, 0.791, 0.809,
+            0.826, 0.844, 0.860, 0.878, 0.894, 0.910, 0.926, 0.942, 0.958, 0.974,
+            0.988, 1.004, 1.020, 1.034, 1.048, 1.063, 1.078, 1.092, 1.105, 1.120,
+            1.128
     };
 }

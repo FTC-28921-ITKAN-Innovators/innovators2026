@@ -83,7 +83,7 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
 <section class="band cols">
   <div>
     <h2>RPM by distance</h2>
-    <p class="note">Shaded: every RPM that scores. Dashed: the middle of that window. Blue: what the robot uses, as level as the window allows, so the flywheel barely changes speed as you drive around.</p>
+    <p id="curveNote" class="note"></p>
     <div class="fig" style="min-height:280px"><svg id="curve" role="img" aria-label="RPM by distance chart"></svg></div>
     <p id="spread" class="note"></p>
     <div class="row"><button id="angles">Compare launch angles</button></div>
@@ -91,7 +91,7 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
   </div>
   <div>
     <h2>Table</h2>
-    <div class="scroll"><table id="tbl"><thead><tr><th>Distance in</th><th>RPM</th><th>Window rpm</th><th>Flight s</th><th>Into cell °</th><th>Drop per ball rpm</th><th>Back in band s</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="tbl"><thead><tr><th>Distance in</th><th>RPM</th><th>Window rpm</th><th>Flight s</th><th>Into cell °</th><th>Room for error (wobbles)</th><th>Angle room °</th><th>Drop per ball rpm</th><th>Back in band s</th></tr></thead><tbody></tbody></table></div>
   </div>
 </section>
 
@@ -121,11 +121,15 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
 
 <section class="band cols">
   <div>
-    <h2>Calibrate from test shots</h2>
-    <p class="note">Shoot from a few distances and find the RPM that lands the ball in the middle of the mouth (halfway between the slowest and fastest RPM that go in). Enter each result and the efficiency is worked out for you.</p>
-    <table class="cal"><thead><tr><th>Distance in</th><th>Middle RPM</th><th>Efficiency</th><th></th></tr></thead><tbody id="calRows"></tbody></table>
-    <div class="row"><button id="calAdd">Add shot</button><button id="calUse" class="pri">Use average efficiency</button></div>
+    <h2>Match the model to the real robot</h2>
+    <p class="note">Two checks against real shots, the way FRC team 4414 (HighTide) checks their simulator. The first is a measurement. The second sets the only number tuned by hand.</p>
+    <p class="note"><b>1. Launch angle, from slow-motion video.</b> Film a shot from the side in slow motion (a phone at 240 fps, level with the shooter and square to the shot). In the first few frames after the ball leaves, measure the angle it travels at and type it into <i>Launch angle</i>. The ball doesn't leave exactly along the line the CAD suggests, so measure it.</p>
+    <p class="note"><b>2. Wheel rpm per 1 m/s of ball speed.</b> Park the robot at one measured distance and nudge the RPM until the shot lands in the middle of the mouth (halfway between the slowest and fastest RPM that go in). Enter that shot below. One shot is enough; a few from different distances average out the noise.</p>
+    <p id="ratioOut" class="note"></p>
+    <div class="scroll" style="max-height:none"><table class="cal"><thead><tr><th>Distance in</th><th>Middle RPM</th><th>rpm per m/s</th><th>Efficiency</th><th></th></tr></thead><tbody id="calRows"></tbody></table></div>
+    <div class="row"><button id="calAdd">Add shot</button><button id="calUse" class="pri">Use the average</button></div>
     <p id="calOut" class="note"></p>
+    <p class="note">Then copy both tables to the robot. If shots from other distances, and while driving, go in too, the model matches the robot.</p>
   </div>
   <div>
     <h2>ShotTable.java</h2>
@@ -137,11 +141,12 @@ pre{overflow:auto;max-height:360px;background:var(--pan);border:1px solid var(--
 
 <script>
 {
-const IN = 0.0254, G = 9.80665, DT = 0.002, DV = 0.02;
+const IN = 0.0254, G = 9.80665, DT = 0.001, DV = 0.02;   // every flight is stepped 1 ms at a time (as FRC 4414's TideShot does)
 // BIOBUZZ HIVE from the official field CAD (meters). Cell frame: u along the beam (outward), v across it.
 // The raised cell's mouth is the open face at u = U1, facing the robot and tilted up 30 deg.
 const HV = { PZ: 1.1165, U0: 0.240, U1: 0.543, V0: -0.045, V1: 0.330 }, TH = Math.PI / 6, CU = Math.cos(TH), SU = Math.sin(TH), TN = Math.tan(TH);
 const VC = (HV.V0 + HV.V1) / 2, SC = HV.U1 * CU - VC * SU;  // mouth centre is SC toward the robot from the pivot
+const FEED_MARGIN_RPM = 20;   // the robot feeds only 20 rpm inside the band (Flywheel.WINDOW_MARGIN_RPM), so a window under 40 rpm never feeds
 const LIP = 0.004;   // extra lip clearance (m): the arc curves toward the lower lip on steep, close shots
 const KQ = HV.U1 / CU - SC;   // the mouth plane is where x - (y - PZ)·tan30 = d - KQ
 const FIELDS = [
@@ -150,16 +155,18 @@ const FIELDS = [
   ['Ball', [['ballD','Diameter (in)',2.8,0.1],['mass','Mass (g)',25,1],['cd','Drag coefficient',0.47,0.01],['squeeze','Squeeze: how much the wheels squash the ball (in)',0.25,0.05],['magnus','Spin lift strength (0 = off)',1,0.1],['spinDecay','Spin decay (per s)',0.3,0.05]]],
   ['Flywheel', [['inertia','Spinning inertia (g·cm²): 4 SWYFT 72 mm steel flywheels at 1279 each, plus about 80 for the shaft, pulleys, rollers and motor',5200,10],['motorFree','Motor free speed (rpm)',6000,100],['stallNm','Motor stall torque (N·m)',0.144,0.005],['volts','Battery (V)',12.5,0.1]]],
   ['Robot', [['robotLb','Robot weight (lb)',25,0.5],['topSpeed','Top speed (in/s)',73,1],['maxAccel','Max acceleration (in/s²)',100,5]]],
-  ['Steady RPM', [['use','Share of each window used (%)',50,5]]],
+  ['Picking the RPM', [['rpmWobble','How much the flywheel speed wobbles (rpm)',60,5],['angWobble','How much the launch angle wobbles (°)',1.5,0.1],['use','Steadiest RPM only: share of each window used (%)',50,5]]],
   ['Table', [['dMin','From (in)',24,1],['dMax','To (in)',110,1],['step','Export step (in)',2,1]]]
 ];
 // Choices shown as dropdowns in the Shooter box: [id, label, [[value, text], ...], default]
 const PICKS = [
-  ['shooterType', 'Shooter type', [['under', 'Undershooter: ball goes under the flywheel (topspin)'], ['over', 'Flywheel under the ball (backspin), like the robot now']], 'under'],
-  ['otherSide', 'Other side of the ball', [['hood', 'Fixed hood (the ball rolls along it)'], ['rollers', 'Counter rollers (sizes in the Rollers box)']], 'hood']
+  ['shooterType', 'Shooter type', [['under', 'Undershooter: ball goes under the flywheel (topspin)'], ['over', 'Flywheel under the ball (backspin), like the robot now']], 'under', 'Shooter'],
+  ['otherSide', 'Other side of the ball', [['hood', 'Fixed hood (the ball rolls along it)'], ['rollers', 'Counter rollers (sizes in the Rollers box)']], 'hood', 'Shooter'],
+  ['pickBy', 'Pick the RPM for', [['margin', 'The most room for error (like FRC 4414)'], ['steady', 'The steadiest RPM']], 'margin', 'Picking the RPM']
 ];
+const picksFor = box => PICKS.filter(q => q[4] === box).map(([id, lab, opts, def]) => `<label class="pick" for="${id}">${lab}<select id="${id}">` + opts.map(([v, t]) => `<option value="${v}"${(saved[id] ?? def) === v ? ' selected' : ''}>${t}</option>`).join('') + '</select></label>').join('');
 // The settings the robot’s lookup tables in the repo were made with
-const ROBOT = { shooterType: 'over', otherSide: 'rollers', angle: 65.99 }, ROBOT_EXIT_IN = 14;
+const ROBOT = { shooterType: 'over', otherSide: 'rollers', pickBy: 'margin', angle: 65.99 }, ROBOT_EXIT_IN = 14;
 // The guard is about the shooter's TYPE. The angle, heights and other measured inputs may change.
 const isRobot = p => p.shooterType === ROBOT.shooterType && p.otherSide === ROBOT.otherSide;
 // The ball's centre sits on the line from the flywheel axle through the contact point, at right angles
@@ -171,17 +178,17 @@ const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catc
 const saved = store.get('shotcalc7') || {};
 
 $('ctl').innerHTML = FIELDS.map(([name, list]) => `<fieldset><legend>${name}</legend>` +
-  (name === 'Shooter' ? '<p id="modeNote" class="note" role="status"></p><div class="row"><button id="robotSet">Use the robot’s table settings</button></div>' +
-    PICKS.map(([id, lab, opts, def]) => `<label class="pick" for="${id}">${lab}<select id="${id}">` + opts.map(([v, t]) => `<option value="${v}"${(saved[id] ?? def) === v ? ' selected' : ''}>${t}</option>`).join('') + '</select></label>').join('') : '') +
+  (name === 'Shooter' ? '<p id="modeNote" class="note" role="status"></p><div class="row"><button id="robotSet">Use the robot’s table settings</button></div>' : '') +
+  picksFor(name) +
   (name === 'Table' ? '<p class="note">The field is 144 in square with the HIVE in the middle, so the turret gets no more than about 90 in from the cell. 110 in leaves some margin.</p>' : '') +
   list.map(([id, lab, def, st]) => `<label for="${id}">${lab}<input type="number" id="${id}" step="${st}" value="${saved[id] ?? def}"></label>`).join('') +
   (name === 'Ball' ? '<div class="row"><button data-ball="2.8" data-mass="25">Pollen</button><button data-ball="3.6" data-mass="41">Nectar</button></div>' : '') +
   (name === 'Shooter' ? '<p class="note">Launch angle: the direction the ball leaves in, measured up from horizontal. On the robot’s current shooter the ball leaves at right angles to the line through the flywheel axle and the counter roller it last touches; CAD shows that line at 24°, so 90 − 24 = 66°. An undershooter set 20° from vertical launches at 90 − 20 = 70°. Flywheel centre height: floor to the middle of the flywheel axle.</p><p id="exitOut" class="note"></p>' : '') +
-  (name === 'Steady RPM' ? '<p class="note">0 = always the middle of the window (safest, RPM changes most). Higher keeps the RPM steadier but shoots closer to the lips.</p>' : '') +
+  (name === 'Picking the RPM' ? '<p class="note"><b>Most room for error</b> is how FRC team 4414 (HighTide) picks shots. For each RPM that scores, the app checks how far the flywheel speed and the launch angle can drift before the ball misses. It counts each of those in wobbles. Then it picks the RPM where the smallest of them is biggest. <b>Steadiest RPM</b> draws the flattest RPM line through the middle part of each window (the share above; 0 = always the middle), so the flywheel changes speed least as you drive.</p>' : '') +
   (name === 'Table' ? '<div class="row"><button id="reset">Reset to test defaults</button></div>' : '') + '</fieldset>').join('');
 
 // Inputs, kept inside sane ranges so a typo can't freeze or break the page
-const LIMITS = { angle: [5, 85], axleH: [0, 60], squeeze: [0, 2], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], magnus: [-3, 3], spinDecay: [0, 5], inertia: [10, 100000], motorFree: [100, 20000], stallNm: [0.001, 10], volts: [6, 15], robotLb: [1, 60], topSpeed: [0, 200], maxAccel: [1, 2000], use: [0, 100], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
+const LIMITS = { angle: [5, 85], axleH: [0, 60], squeeze: [0, 2], maxEntry: [5, 75], fd: [1, 500], rd: [1, 500], fp: [1, 200], rp: [1, 200], eff: [0.05, 1.5], maxRpm: [100, 12000], ballD: [0.5, 12], mass: [1, 1000], cd: [0, 2], magnus: [-3, 3], spinDecay: [0, 5], inertia: [10, 100000], motorFree: [100, 20000], stallNm: [0.001, 10], volts: [6, 15], robotLb: [1, 60], topSpeed: [0, 200], maxAccel: [1, 2000], use: [0, 100], rpmWobble: [1, 2000], angWobble: [0.1, 3.3], dMin: [1, 400], dMax: [1, 400], step: [1, 50] };
 function P() { const p = {}; PICKS.forEach(([id]) => p[id] = $(id).value); FIELDS.forEach(([, l]) => l.forEach(([id]) => { const v = parseFloat($(id).value) || 0, L = LIMITS[id]; p[id] = L ? Math.min(L[1], Math.max(L[0], v)) : v; })); p.exitH = exitOf(p); return p; }
 // Surface radius of the other side of the ball, as seen from the flywheel shaft: a fixed hood doesn't move (0)
 const otherR = p => p.otherSide === 'hood' ? 0 : p.rd / 2000 * (p.fp / p.rp);
@@ -205,15 +212,15 @@ function judge(p, d, x, y, vx, vy) {
 }
 
 // Fly every speed once (gravity + quadratic drag + spin lift) and note, for every distance, how it meets the mouth.
-function sweep(p, ds) {
+function sweep(p, ds, kA = 0, kB = Infinity) {
   const k = dragK(p), a = p.angle * Math.PI / 180, perM = rpmPerMps(p), nv = Math.min(3000, Math.max(1, Math.floor((p.maxRpm / perM - 0.5) / DV) + 1)), nd = ds.length;
   const S = { nv, v0: 0.5, ok: new Uint8Array(nv * nd), t: new Float32Array(nv * nd).fill(NaN), ang: new Float32Array(nv * nd), lv: new Float32Array(nv * nd), seenShort: new Uint8Array(nd), seenLong: new Uint8Array(nd), seenSteep: new Uint8Array(nd) };
   const d0 = ds[0], dd = ds.length > 1 ? ds[1] - ds[0] : 1, qMax = ds[nd - 1] - KQ, spr = spinPerSpeed(p), kl = liftK(p), dec = p.spinDecay;
-  for (let kv = 0; kv < nv; kv++) {
+  for (let kv = kA; kv < Math.min(nv, kB + 1); kv++) {
     const v = S.v0 + kv * DV;
     let x = 0, y = p.exitH * IN, ux = v * Math.cos(a), uy = v * Math.sin(a), t = 0, q = x - (y - HV.PZ) * TN, w = v * spr;
     while (t < 4) {
-      const sp = Math.hypot(ux, uy), cl = kl * liftC(p, w, sp), nx = x + ux * DT, ny = y + uy * DT;
+      const sp = Math.sqrt(ux * ux + uy * uy), cl = kl * liftC(p, w, sp), nx = x + ux * DT, ny = y + uy * DT;
       const nux = ux - (k * sp * ux + cl * sp * uy) * DT, nuy = uy - (G + k * sp * uy - cl * sp * ux) * DT, nq = nx - (ny - HV.PZ) * TN;
       w *= 1 - dec * DT;
       if (nq > q) {
@@ -249,7 +256,8 @@ function level(lo, hi) {
   return r;
 }
 
-function buildTable(p) {
+// quick: skip the angle-room sweeps (used by Compare launch angles; the RPM is then the middle of each window)
+function buildTable(p, quick = false) {
   const ds = []; for (let d = Math.max(1, Math.round(p.dMin)); d <= p.dMax + 1e-9; d += 1) ds.push(d);
   const dm = ds.map(d => d * IN), S = sweep(p, dm), perM = rpmPerMps(p), nd = ds.length;
   const rows = ds.map((d, j) => {
@@ -261,26 +269,44 @@ function buildTable(p) {
     }
     if (!best) return { d, j, problem: 'gap', steep: S.seenSteep[j], long: S.seenLong[j] };
     const vlo = S.v0 + best[0] * DV, vhi = S.v0 + best[1] * DV;
+    if ((vhi - vlo) * perM < 2 * FEED_MARGIN_RPM) return { d, j, problem: 'narrow' };
     return { d, j, k0: best[0], k1: best[1], capped: best[1] === S.nv - 1, lo: vlo * perM, hi: vhi * perM, mid: (vlo + vhi) / 2 * perM, vc: (vlo + vhi) / 2, problem: null };
   });
+  // ROOM FOR ERROR (FRC 4414's TideShot): fly the speeds again with the launch angle a little lower and
+  // higher, to see how far the angle can drift at each speed before the ball misses. Steps of 0.25 deg,
+  // out to 3 wobbles (any further is plenty), and only the speeds that score at some distance.
+  const okRows = rows.filter(r => r.k0 !== undefined), kA = Math.min(...okRows.map(r => r.k0)), kB = Math.max(...okRows.map(r => r.k1));
+  const AST = 0.25, NA = Math.max(1, Math.min(40, Math.ceil(3 * p.angWobble / AST))), up = [], down = [];
+  if (okRows.length && !quick) for (let k = 1; k <= NA; k++) { up.push(sweep({ ...p, angle: p.angle + k * AST }, dm, kA, kB).ok); down.push(sweep({ ...p, angle: p.angle - k * AST }, dm, kA, kB).ok); }
+  const room = (list, i) => { let k = 0; while (k < list.length && list[k][i]) k++; return k === list.length ? k * AST : (k + 0.5) * AST; };
+  // Each margin in wobbles, counted up to 3: speed down, speed up, angle down, angle up. The weakest one counts.
+  const marginsAt = (r, kv, rpm) => { const i = kv * nd + r.j, aDown = room(down, i), aUp = room(up, i);
+    const m = [(rpm - r.lo) / p.rpmWobble, (r.hi - rpm) / p.rpmWobble, aDown / p.angWobble, aUp / p.angWobble].map(x => Math.min(3, Math.max(0, x)));
+    return { weak: Math.min(...m), aDown, aUp, aCap: up.length * AST }; };
   // name why each missing distance has no shot
   const firstOk = rows.findIndex(r => !r.problem), lastOk = rows.length - 1 - rows.slice().reverse().findIndex(r => !r.problem);
   rows.forEach((r, n) => { if (!r.problem) return;
+    if (r.problem === 'narrow') { r.problem = `scoring window under ${2 * FEED_MARGIN_RPM} rpm: too narrow to feed`; return; }
     r.problem = firstOk < 0 ? (r.long ? 'no clean way past the lips' : 'out of reach for the flywheel')
       : n < firstOk ? (r.steep ? 'too close: comes in too steep' : 'too close to reach the mouth')
       : n > lastOk ? 'too far for the flywheel' : 'no clean way past the lips'; });
-  // level each unbroken run of good rows separately
-  const share = Math.min(100, Math.max(0, p.use)) / 200;
+  // Most room for error: the speed in the window whose weakest margin is biggest (ties: nearest the middle).
+  // Steadiest RPM: level each unbroken run of good rows separately.
+  const share = Math.min(100, Math.max(0, p.use)) / 200, margin = p.pickBy !== 'steady';
   let i = 0;
   while (i < rows.length) {
     if (rows[i].problem) { i++; continue; }
     let e = i; while (e + 1 < rows.length && !rows[e + 1].problem) e++;
-    const seg = rows.slice(i, e + 1), lv = level(seg.map(r => r.mid - share * (r.hi - r.lo)), seg.map(r => r.mid + share * (r.hi - r.lo)));
+    const seg = rows.slice(i, e + 1), lv = margin ? seg.map(r => {
+      let bk = r.k0, bs = -1;
+      for (let kv = r.k0; kv <= r.k1; kv++) { const w = marginsAt(r, kv, (S.v0 + kv * DV) * perM).weak - Math.abs(kv - (r.k0 + r.k1) / 2) * 1e-6; if (w > bs) { bs = w; bk = kv; } }
+      return (S.v0 + bk * DV) * perM; }) : level(seg.map(r => r.mid - share * (r.hi - r.lo)), seg.map(r => r.mid + share * (r.hi - r.lo)));
     seg.forEach((r, n) => {
       r.rpm = lv[n]; r.v = r.rpm / perM;
       const kf = Math.min(r.k1, Math.max(r.k0, (r.v - S.v0) / DV)), ka = Math.floor(kf), kb = Math.min(r.k1, ka + 1), f = kf - ka, at = kk => kk * nd + r.j;
       r.t = S.t[at(ka)] + f * (S.t[at(kb)] - S.t[at(ka)]); r.entry = S.ang[at(ka)] + f * (S.ang[at(kb)] - S.ang[at(ka)]);
       r.miss = (S.lv[at(ka)] + f * (S.lv[at(kb)] - S.lv[at(ka)]) - VC) / IN;   // inches above (+) or below the mouth centre
+      Object.assign(r, marginsAt(r, Math.round(kf), r.rpm));   // room for error at the chosen RPM: weak (wobbles), aDown / aUp (deg)
       const dr = dropFor(p, r.rpm, r.v, Math.min(r.lo + 20, r.rpm)); r.drop = dr.drop; r.back = dr.back;   // feeding resumes 20 rpm inside the band
     });
     i = e + 1;
@@ -381,7 +407,7 @@ function moveSolve() {
   const ux = -px / dr, uy = -py / dr, vr = vx * ux + vy * uy, vt = -vx * uy + vy * ux;   // toward the cell / to the left
   const r = rows.find(q => q.d === Math.round(dr)), m = r && !r.problem ? solveMove(p, dr * IN, vr * IN, vt * IN, VC + r.miss * IN) : null, perM = rpmPerMps(p);
   let o = { d, vx, vy, px, py, dr, vr, vt, ok: !!m, bearing: Math.atan2(uy, ux) };
-  if (m) { const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, share = Math.min(100, Math.max(0, p.use)) / 200;
+  if (m) { const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM, share = moveShare(p);
     o = { ...o, rpm: Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM)), lo: m.lo * perM, hi: m.hi * perM, lead: m.psi * 180 / Math.PI, t: m.t }; }
   // the old shortcut, for comparison: aim at a virtual goal shifted by velocity x standing flight time
   let tx = 0, ty = 0; for (let i = 0; i < 5; i++) { const t = lookup(rows, Math.hypot(tx - px, ty - py), 't'); tx = -vx * t; ty = -vy * t; }
@@ -413,6 +439,9 @@ function drawTop() {
 // launch velocity PLUS the robot's velocity, and drag acts on that real speed. Frame for one shot:
 // x = from the release point toward the cell, y = to the left, z = up.
 const HALF_W = 10 * IN;                                  // the mouth is 20 in wide
+// Moving shots keep the ball on the same spot of the mouth as the standing shot, but stay inside this share
+// of the moving band either side of its middle: the middle half for "most room for error".
+const moveShare = p => p.pickBy === 'steady' ? Math.min(100, Math.max(0, p.use)) / 200 : 0.25;
 // speed grid for the moving table: every 15 in/s up to the robot's top speed (at most 90)
 const moveGrid = p => { const top = Math.min(90, Math.max(15, Math.ceil(p.topSpeed / 15) * 15)), vt = []; for (let v = 0; v <= top; v += 15) vt.push(v); return { vr: vt.slice(1).reverse().map(v => -v).concat(vt), vt }; };
 function fly3(p, s, psi, vr, vt, d) {
@@ -439,12 +468,14 @@ function judge3(p, d, c) {
   return { lv, ang, ok: -vu > 0 && ang <= p.maxEntry && lv >= HV.V0 + mV && lv <= HV.V1 - mV && Math.abs(c.y) <= HALF_W - mH };
 }
 // Turret lead (radians, + = left) that brings the ball back to the cell's centre line, for one exit speed.
-function leadFor(p, s, vr, vt, d) {
+// psi0: a lead to start from (the last one found, for a nearby speed), so it settles in fewer flights.
+function leadFor(p, s, vr, vt, d, psi0) {
   if (Math.abs(vt) < 1e-9) { const c = fly3(p, s, 0, vr, 0, d); return c && { psi: 0, c }; }
-  const ca = Math.cos(p.angle * Math.PI / 180);
-  let a = -Math.asin(Math.max(-0.9, Math.min(0.9, vt / (s * ca)))), ca1 = fly3(p, s, a, vr, vt, d);
+  const ca = Math.cos(p.angle * Math.PI / 180), warm = Number.isFinite(psi0);
+  let a = warm ? psi0 : -Math.asin(Math.max(-0.9, Math.min(0.9, vt / (s * ca)))), ca1 = fly3(p, s, a, vr, vt, d);
   if (!ca1) return null;
-  let b = a * 0.8, cb = fly3(p, s, b, vr, vt, d);
+  if (Math.abs(ca1.y) < 2e-4) return { psi: a, c: ca1 };
+  let b = warm ? a - Math.sign(ca1.y) * 2e-3 : a * 0.8, cb = fly3(p, s, b, vr, vt, d);
   for (let i = 0; i < 10 && cb; i++) {
     if (Math.abs(cb.y) < 2e-4 || cb.y === ca1.y) break;
     const n = b - cb.y * (b - a) / (cb.y - ca1.y); a = b; ca1 = cb; b = Math.max(-1.4, Math.min(1.4, n)); cb = fly3(p, s, b, vr, vt, d);
@@ -454,14 +485,26 @@ function leadFor(p, s, vr, vt, d) {
 // Exact moving shot: exit speed and lead that put the ball at height lvTarget across the mouth (centred
 // sideways), then the band of exit speeds that still score with that lead. Speeds in m/s, d in meters.
 function solveMove(p, d, vr, vt, lvTarget) {
-  const sMax = p.maxRpm / rpmPerMps(p), at = s => { const L = leadFor(p, s, vr, vt, d); return L ? { L, J: judge3(p, d, L.c) } : null; };
-  let lo = 0.5, hi = sMax; const H = at(hi);
+  const sMax = p.maxRpm / rpmPerMps(p), at = (s, psi) => { const L = leadFor(p, s, vr, vt, d, psi) || (Number.isFinite(psi) ? leadFor(p, s, vr, vt, d) : null); return L ? { L, J: judge3(p, d, L.c) } : null; };
+  let lo = 0.5, hi = sMax, flo = null; const H = at(hi);
   if (!H || H.J.lv < lvTarget) return null;
-  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, M = at(m); if (!M || M.J.lv < lvTarget) lo = m; else hi = m; }
-  const s = hi, R = at(s); if (!R || !R.J.ok) return null;
+  // The exit speed where the ball crosses the mouth at lvTarget: halve the bracket until the slow end
+  // reaches the mouth, then false position (Illinois), which needs far fewer flights than halving.
+  let fhi = H.J.lv - lvTarget, R = H, last = 0;
+  for (let i = 0; i < 60 && hi - lo > 2e-4; i++) {
+    let m = flo === null ? (lo + hi) / 2 : hi - fhi * (hi - lo) / (fhi - flo);
+    if (!(m > lo + 1e-5 && m < hi - 1e-5)) m = (lo + hi) / 2;
+    const M = at(m, R.L.psi);
+    if (!M) { lo = m; flo = null; continue; }   // too slow to reach the mouth
+    const fm = M.J.lv - lvTarget;
+    if (fm < 0) { lo = m; flo = fm; if (last < 0) fhi /= 2; last = -1; }
+    else { hi = m; fhi = fm; R = M; if (last > 0 && flo !== null) flo /= 2; last = 1; }
+    if (Math.abs(fm) < 1e-5) { if (fm < 0) { hi = m; R = M; } break; }
+  }
+  const s = hi; if (!R.J.ok) return null;
   const okAt = v => { if (v <= 0.5 || v > sMax) return false; const c = fly3(p, v, R.L.psi, vr, vt, d); return !!c && judge3(p, d, c).ok; };
   const edge = dir => { let good = s, bad = s; while (okAt(bad + dir * 0.05)) { bad += dir * 0.05; good = bad; if (Math.abs(bad - s) > 5) break; } bad = good + dir * 0.05;
-    for (let i = 0; i < 10; i++) { const m = (good + bad) / 2; if (okAt(m)) good = m; else bad = m; } return good; };
+    for (let i = 0; i < 7; i++) { const m = (good + bad) / 2; if (okAt(m)) good = m; else bad = m; } return good; };
   return { s, psi: R.L.psi, lo: edge(-1), hi: edge(1), t: R.L.c.t, ang: R.J.ang };
 }
 // One grid of corrections against the standing shot: the robot adds these to the standing table.
@@ -469,7 +512,7 @@ function solveMove(p, d, vr, vt, lvTarget) {
 // (see update) and stays responsive. buildMoving runs it all at once.
 function buildMoving(p, rows) { const it = movingSteps(p, rows); let r; while (!(r = it.next()).done); return r.value; }
 function* movingSteps(p, rows) {
-  const perM = rpmPerMps(p), share = Math.min(100, Math.max(0, p.use)) / 200, best = bestRun();
+  const perM = rpmPerMps(p), share = moveShare(p), best = bestRun();
   if (!best.length) return null;
   const d0 = best[0].d, d1 = best[best.length - 1].d, ds = []; for (let d = d0; d < d1; d += 6) ds.push(d); ds.push(d1);
   const cells = [], grid = moveGrid(p);
@@ -488,7 +531,7 @@ function* movingSteps(p, rows) {
 
 // Moving shots at the slider's distance, for each speed, plus what the robot's weight changes.
 function drawSpeeds() {
-  const d = +$('dist').value, r = rows.find(q => q.d === d), perM = rpmPerMps(p), grid = moveGrid(p), share = Math.min(100, Math.max(0, p.use)) / 200;
+  const d = +$('dist').value, r = rows.find(q => q.d === d), perM = rpmPerMps(p), grid = moveGrid(p), share = moveShare(p);
   if (!r || r.problem) { $('speedTbl').tBodies[0].innerHTML = '<tr><td class="bad" colspan="5">No standing shot from here.</td></tr>'; $('robotOut').textContent = ''; return; }
   const one = (vr, vt) => { const m = solveMove(p, d * IN, vr * IN, vt * IN, VC + r.miss * IN); if (!m) return null;
     const mid = (m.lo + m.hi) / 2 * perM, w = (m.hi - m.lo) * perM; return { rpm: Math.min(mid + share * w, Math.max(mid - share * w, m.s * perM)), lead: m.psi * 180 / Math.PI }; };
@@ -508,7 +551,7 @@ function bestRun() {
 function compareAngles() {
   const now = p.angle, out = [];
   for (let a = 30; a <= 70; a += 5) {
-    const q = { ...p, angle: a }; q.exitH = exitOf(q); const rs = buildTable(q); let best = [], run = [];
+    const q = { ...p, angle: a }; q.exitH = exitOf(q); const rs = buildTable(q, true); let best = [], run = [];
     rs.forEach(r => { if (r.problem) { if (run.length > best.length) best = run; run = []; } else run.push(r); }); if (run.length > best.length) best = run;
     const lo = best.length ? Math.min(...best.map(r => r.rpm)) : NaN, hi = best.length ? Math.max(...best.map(r => r.rpm)) : NaN;
     out.push(`<tr${a === Math.round(now) ? ' style="font-weight:700"' : ''}><td>${a}</td><td>${best.length ? `${best[0].d}–${best[best.length - 1].d}` : 'none'}</td><td>${best.length ? `${f1(lo)}–${f1(hi)}` : '–'}</td><td>${f1(hi - lo)}</td></tr>`);
@@ -589,10 +632,11 @@ function javaFile() {
  * Inputs: launch ${p.angle.toFixed(1)} deg, exit height ${p.exitH.toFixed(1)} in${p.axleH != null ? ` (flywheel centre ${p.axleH.toFixed(1)} in)` : ''}, max ${p.maxEntry.toFixed(0)} deg into the cell,
  *         flywheel ${p.fd} mm + ${p.otherSide === 'hood' ? 'fixed hood' : `${p.rd} mm rollers (${p.fp}T/${p.rp}T)`}, efficiency ${p.eff.toFixed(2)},
  *         ball ${p.ballD.toFixed(2)} in / ${p.mass} g, drag coefficient ${p.cd.toFixed(2)}, max usable ${p.maxRpm} rpm,
- *         ${p.use.toFixed(0)}% of each scoring window used to keep the RPM steady.
+ *         ${p.pickBy === 'steady' ? `steadiest RPM, ${p.use.toFixed(0)}% of each scoring window used` : `RPM with the most room for error (FRC 4414 style): speed wobble ${p.rpmWobble} rpm, angle wobble ${p.angWobble} deg`}.
+ * Flights stepped 1 ms at a time, like FRC 4414's TideShot.
  * Spin: ${p.shooterType === 'under' ? 'undershooter, ball goes under the flywheel (topspin)' : 'flywheel under the ball (backspin)'}, ${p.otherSide === 'hood' ? 'fixed hood' : 'counter rollers'}, Magnus lift x${p.magnus.toFixed(2)}, spin decay ${p.spinDecay.toFixed(2)} per second.
  * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
- * (calibrate from test shots) and ball mass are assumptions.
+ * (calibrated as wheel rpm per m/s of ball speed from a parked shot) and ball mass are assumptions.
  */
 public final class ShotTable {
 
@@ -624,16 +668,18 @@ public final class ShotTable {
 `;
 }
 
-let cal = store.get('shotcalc3-cal') || [{ d: 72, rpm: 3000 }, { d: 120, rpm: 3300 }];
+let cal = store.get('shotcalc3-cal') || [];   // starts empty, so example shots never get averaged in
 function drawCal() {
   const rf = p.fd / 2000, rr = otherR(p), effs = [];
   $('calRows').innerHTML = cal.map((c, i) => {
     const need = lookup(rows, c.d, 'vc'), ideal = c.rpm * 2 * Math.PI / 60 * (rf + rr) / 2, e = need / ideal;
     if (Number.isFinite(e) && rows.some(r => !r.problem && !r.capped && Math.abs(r.d - c.d) < 1)) effs.push(e);
-    return `<tr><td><input type="number" data-i="${i}" data-k="d" value="${c.d}" aria-label="Distance"></td><td><input type="number" data-i="${i}" data-k="rpm" value="${c.rpm}" aria-label="Middle RPM"></td><td>${f1(e, 3)}</td><td><button data-del="${i}" aria-label="Remove shot">Remove</button></td></tr>`;
+    return `<tr><td><input type="number" data-i="${i}" data-k="d" value="${c.d}" aria-label="Distance"></td><td><input type="number" data-i="${i}" data-k="rpm" value="${c.rpm}" aria-label="Middle RPM"></td><td>${f1(c.rpm / need, 0)}</td><td>${f1(e, 3)}</td><td><button data-del="${i}" aria-label="Remove shot">Remove</button></td></tr>`;
   }).join('');
   const avg = effs.length ? effs.reduce((a, b) => a + b, 0) / effs.length : NaN;
-  $('calOut').textContent = effs.length ? `Average of ${effs.length} shot${effs.length > 1 ? 's' : ''}: ${avg.toFixed(3)} (now ${p.eff.toFixed(3)}).` : 'Enter shots at distances inside the table range.';
+  const ratio = e => 60 / (2 * Math.PI) / (e * (rf + rr) / 2);   // wheel rpm per 1 m/s of ball speed, for an efficiency
+  $('ratioOut').textContent = `Now: ${f1(ratio(p.eff))} wheel rpm per 1 m/s of ball speed (efficiency ${p.eff.toFixed(3)}).`;
+  $('calOut').textContent = effs.length ? `Average of ${effs.length} shot${effs.length > 1 ? 's' : ''}: ${f1(ratio(avg))} rpm per m/s (efficiency ${avg.toFixed(3)}).` : 'Enter shots at distances inside the table range.';
   $('calUse').dataset.avg = avg;
 }
 
@@ -645,20 +691,22 @@ function update() {
   const good = r && !r.problem;
   $('oRpm').textContent = good ? f1(r.rpm) : '–'; $('oW').textContent = good ? `${f1(r.lo)}–${f1(r.hi)}` : '–'; $('oT').textContent = good ? f1(r.t, 2) : '–'; $('oE').textContent = good ? f1(r.entry, 0) : '–';
   const best = bestRun();
-  $('status').textContent = (good ? `Goes in ${f1(Math.abs(r.miss), 1)} in ${r.miss >= 0 ? 'above' : 'below'} the middle of the mouth. ` : `No shot at ${d} in: ${r ? r.problem : 'out of range'}. `) + (best.length ? `The table covers ${best[0].d} to ${best[best.length - 1].d} in.` : 'No distance works with these settings.');
+  $('status').textContent = (good ? `Goes in ${f1(Math.abs(r.miss), 1)} in ${r.miss >= 0 ? 'above' : 'below'} the middle of the mouth. Room for error: ${r.weak >= 3 ? '3 or more' : f1(r.weak, 1)} wobbles on the weakest side (speed −${f1(r.rpm - r.lo)} / +${f1(r.hi - r.rpm)} rpm, angle −${f1(r.aDown, 1)} / +${f1(r.aUp, 1)}°). ` : `No shot at ${d} in: ${r ? r.problem : 'out of range'}. `) + (best.length ? `The table covers ${best[0].d} to ${best[best.length - 1].d} in.` : 'No distance works with these settings.');
   $('status').style.color = good ? '' : 'var(--red)';
   if (best.length) {
     const span = k => Math.max(...best.map(r => r[k])) - Math.min(...best.map(r => r[k]));
     $('spread').textContent = `Over the table: the robot's RPM moves ${f1(span('rpm'))} rpm in total (${f1(Math.min(...best.map(r => r.rpm)))}–${f1(Math.max(...best.map(r => r.rpm)))}). Aiming for the middle of every window would move it ${f1(span('mid'))} rpm.`;
   } else $('spread').textContent = '';
-  $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="6">${r.problem}</td></tr>`
-    : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td><td>${f1(r.drop)}</td><td>${r.back === 0 ? 'stays in' : Number.isFinite(r.back) ? f1(r.back, 2) : 'never'}</td></tr>`).join('');
+  $('tbl').tBodies[0].innerHTML = rows.filter((r, i) => i % 2 === 0).map(r => r.problem ? `<tr><td>${r.d}</td><td class="bad" colspan="8">${r.problem}</td></tr>`
+    : `<tr><td>${r.d}</td><td>${f1(r.rpm)}</td><td>${f1(r.lo)}–${f1(r.hi)}</td><td>${f1(r.t, 3)}</td><td>${f1(r.entry, 0)}</td><td>${r.weak >= 3 ? '3+' : f1(r.weak, 1)}</td><td>−${f1(r.aDown, 1)}${r.aDown >= r.aCap ? '+' : ''} / +${f1(r.aUp, 1)}${r.aUp >= r.aCap ? '+' : ''}</td><td>${f1(r.drop)}</td><td>${r.back === 0 ? 'stays in' : Number.isFinite(r.back) ? f1(r.back, 2) : 'never'}</td></tr>`).join('');
   const robot = isRobot(p), guard = robot ? '' : 'TEST_SETTINGS_DO_NOT_PASTE_INTO_THE_ROBOT;   // made with test settings, not the robot’s shooter\n';
   const same = Math.abs(p.angle - ROBOT.angle) < 0.05 && Math.abs(p.exitH - ROBOT_EXIT_IN) < 0.05;
   $('modeNote').innerHTML = robot ? 'The robot’s shooter: flywheel under the ball, counter rollers.' + (same ? ' Same angle and height as the robot’s tables (' + ROBOT.angle + '°, ball leaving at ' + ROBOT_EXIT_IN + ' in).' : ' The angle or height is not what the robot’s tables used (' + ROBOT.angle + '°, ball leaving at ' + ROBOT_EXIT_IN + ' in). Fine if you measured it.')
     : '<strong>Test settings</strong> (' + (p.shooterType === 'under' ? 'undershooter' : 'flywheel under the ball') + ', ' + (p.otherSide === 'hood' ? 'fixed hood' : 'counter rollers') + ', ' + p.angle + '°). The robot’s tables were made with its own shooter: flywheel under the ball, counter rollers, ' + ROBOT.angle + '°. Copied tables start with a line that stops them compiling.';
   $('modeNote').style.color = robot ? '' : 'var(--red)';
   $('exitOut').textContent = `The ball’s centre leaves at ${f1(p.exitH, 1)} in: ${f1(Math.abs(p.exitH - p.axleH), 1)} in ${p.exitH >= p.axleH ? 'above' : 'below'} the flywheel centre.`;
+  $('use').disabled = p.pickBy !== 'steady';   // the share only matters for the steadiest RPM
+  $('curveNote').textContent = 'Shaded: every RPM that scores. Dashed: the middle of that window. Blue: what the robot uses, ' + (p.pickBy === 'steady' ? 'as level as the window allows, so the flywheel barely changes speed as you drive around.' : 'the RPM with the most room for error: the flywheel speed and the launch angle can both drift furthest before the ball misses.');
   $('java').textContent = guard + javaFile(); $('angTbl').hidden = true;
   // the moving grid takes several seconds: work through it in slices after this frame is drawn, latest request only
   const job = ++moveJob, steps = movingSteps(p, rows); $('javaMove').textContent = 'Calculating…';

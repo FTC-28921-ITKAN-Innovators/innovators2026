@@ -15,7 +15,7 @@ In order. Each step links to the details.
 3. **Check the field positions** in `FieldConstants.java` on the real field: the HIVE centres and which end of each HIVE starts raised. See [the field section of the checklist](#tuning-checklist).
 4. **Tune the turret** (`KS`, `KP`, `KD`, then `ROBOT_TURN_FF` and `DRIVE_FF`). See [How the turret works](#how-the-turret-works).
 5. **Tune the flywheel speed control and decide on idling.** Run the [Flywheel Idle Test](#flywheel-idle-test) twice (full battery, then a used one). With 4 steel flywheels, a spin-up from a stop takes about 1.3 s, so idling or coasting between volleys probably matters. The TeleOps don't idle yet: once the test says what to do, that has to be added to `BaseTeleOp.java`.
-6. **Confirm the shooter geometry and calibrate the shot table.** Measure the launch angle from slow-motion video (66° is assumed), measure the flywheel centre height and weigh a ball, then calibrate the efficiency from test shots in the web app and paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
+6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Set the servo positions** for the blocker and the flower.
 9. **Test the autonomous** (Blue Quali, Red Quali) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
@@ -166,9 +166,14 @@ Shots come from a **physics model of the shooter**, so there's no distance table
   - the raised cell's mouth faces the robot, tilted up 30°, from about 53 to 66 in high.
 
   The table distance is measured flat on the floor, from the turret to the middle of that mouth. For each distance the app finds the **window**: every RPM that lands the ball between the lips, with room for the ball's size, at no more than 60° off the cell's axis. The HIVE drawing and the mouth-crossing test follow the community [Deflector Sim](https://40-60magnesiumtoalluminiumratio.github.io/pollen-shooter-sim/). That sim models a deflector shooter, so only the HIVE part is used here.
-- **Steady RPM:** the robot doesn't aim at the middle of every window. The app draws the flattest RPM line that stays inside the middle part of each window (*Share of each window used*, 50% by default), so the flywheel barely has to speed up or slow down as you drive around. At a 66° launch angle each window is only about 150–290 rpm wide, so the RPM still has to climb with distance: from about 2580 at 31 in to 3470 at 110 in. *Compare launch angles* shows how much other angles would swing.
+- **Picking the RPM: the most room for error** (FRC 4414's method). A shot in the middle of the window isn't always the safest, because the launch angle can drift too. So for every RPM in the window the app measures four margins:
+  - how far the flywheel speed can drop, and rise, before the ball misses;
+  - how far the launch angle can drop, and rise, before the ball misses (it flies every speed again at angles 0.25° apart).
+
+  It divides each margin by how much that thing wobbles (*How much the flywheel speed wobbles*, 60 rpm; *How much the launch angle wobbles*, 1.5°) and picks the RPM whose **weakest** margin is biggest. The table's *Room for error* column shows that weakest margin in wobbles: about 2 at 40–50 in, falling to about 1.3 at 90 in and below 1 near 31 in and past 100 in. Far away the launch angle is the tight one (about 1.5 to 2° of room each way). At a 66° launch angle each window is only about 150–290 rpm wide, so the RPM climbs with distance: from about 2510 at 31–40 in to 3515 at 110 in. *Compare launch angles* shows how much other angles would swing.
+  - The other choice, *The steadiest RPM*, draws the flattest RPM line through the middle part of each window (*Steadiest RPM only: share of each window used*), so the flywheel changes speed least as you drive.
 - **Field distances only:** the field is 144 in square with the HIVE in the middle, so the turret can't get much more than about 90 in from the cell. The table stops at 110 in, which leaves some margin.
-- **Shoot on the move, solved exactly:** the ball leaves with its launch velocity **plus** the robot's velocity, and drag acts on that real speed. The web app flies that full 3D shot for every distance, every speed toward or away from the cell and every sideways speed, every 15 in/s up to the robot's top speed (73 in/s, so the table goes to ±75 in/s). For each one it finds the turret lead and RPM that drop the ball in the same spot of the mouth as a standing shot, and the band that still scores.
+- **Shoot on the move, solved exactly:** the ball leaves with its launch velocity **plus** the robot's velocity, and drag acts on that real speed. The web app flies that full 3D shot for every distance, every speed toward or away from the cell and every sideways speed, every 15 in/s up to the robot's top speed (73 in/s, so the table goes to ±75 in/s). For each one it finds the turret lead and RPM that drop the ball in the same spot of the mouth as a standing shot (kept inside the middle half of the band), and the band that still scores.
   - The robot splits its turret's velocity into "toward the cell" and "sideways" and looks up the change.
   - The ball keeps the speed the robot has **when it leaves**, about 0.1 s after "fire" (`LATENCY_SEC`). The robot measures its acceleration and predicts that speed and position. Accelerating at 80 in/s², that is 8 in/s more than its speed now. When braking, the prediction stops at zero: it never thinks the robot will back up. Small accelerations (under 20 in/s², `ACCEL_DEADBAND_IN_PER_SEC2`) count as zero so position noise at a standstill is ignored, and the predicted speed never goes above the top speed (`TOP_SPEED_IN_PER_SEC`). The robot counts as moving as soon as its speed now or its predicted speed at release is over 2 in/s. Braking and turning are worked out along the direction of travel. After the first loop, a loop stall over 0.5 s, or a pose jump faster than twice the top speed (a relocalization), the speed estimate starts over and the robot waits 5 loops (`SETTLE_LOOPS`) before it shoots. The telemetry then says "measuring robot speed".
   - *Moving shots at this distance* in the web app lists the RPM and turret lead for each speed, toward, away and sideways.
@@ -180,27 +185,33 @@ Shots come from a **physics model of the shooter**, so there's no distance table
 
 To change the shooter or recalibrate:
 1. Open the web app. It opens on **test settings** (an undershooter, where the ball goes under the flywheel and leaves with topspin, at 70°, which is 20° from vertical). Those are for trying ideas only: press *Use the robot's table settings* before making tables for the robot. Then enter the real geometry: launch angle, flywheel centre height (floor to the middle of the flywheel axle), squeeze, ball. Only the shooter type and the other side are guarded: with anything but the robot's shooter, copied tables start with a line that stops them compiling.
-2. Take test shots from a few distances. At each one, find the slowest and fastest RPM that go in, and enter the RPM halfway between them under *Calibrate*. Then press *Use average efficiency*.
+2. Do the two calibrations under *Match the model to the real robot* (the way FRC 4414 checks their simulator):
+   - **Launch angle:** film a shot from the side in slow motion (a phone at 240 fps, level with the shooter and square to the shot). Measure the angle the ball travels at in the first few frames and type it into *Launch angle*.
+   - **Wheel rpm per m/s of ball speed**, the one number tuned by hand: park the robot at a measured distance, and nudge the RPM until the ball lands in the middle of the mouth (halfway between the slowest and fastest RPM that go in). Enter that shot and press *Use the average*. One shot is enough; a few from different distances average out the noise.
+   - Then check: shots from other distances, and while driving, should go in too. If they do, the model matches the robot.
 3. Press *Copy ShotTable.java* and replace the whole `ShotTable.java` with it. Do the same with *Copy MovingShotTable.java*. Rebuild and deploy.
+   - Or, with Node installed, run `node tools/shot-calculator/regen.js` from the repo folder. It makes both tables with the robot's settings and writes them for you. `node tools/shot-calculator/regen.js --check` only checks that the tables in the repo match the web app. If you changed the efficiency, use the web app instead: the script uses the default.
 
 #### What the physics includes
 
 | Effect | In the model? | Notes |
 |---|---|---|
-| Gravity and air drag | Yes | Drag coefficient 0.47 (smooth sphere) |
+| Gravity and air drag | Yes | Drag coefficient 0.47 (smooth sphere). Every flight is stepped 1 ms at a time |
 | **Spin and Magnus lift** | Yes | The flywheel surface moves about 3× faster than the counter rollers, so the ball leaves with about 900 rpm of **backspin** (flywheel under the ball). Lift is square to the ball's path and slowly fades (*Spin decay*). On this steep 66° shot it pushes the ball back while it rises, so far shots need about 75 rpm **more**. The web app can also model an undershooter (the ball goes under the flywheel and leaves with **topspin**, so lift pushes it down) and a fixed hood instead of counter rollers (the hood doesn't move, so the ball leaves rolling at half the flywheel's surface speed). The robot's tables use the robot's own shooter |
 | Robot velocity (shoot on the move) | Yes | Full 3D flight, with drag on the ball's real speed through the air |
 | Robot acceleration during the shooting delay | Yes (robot code) | Speed at release = speed now + acceleration × 0.1 s, stopping at zero when braking |
 | **Flywheel speed drop per ball** | Yes (estimate) | Each ball takes its energy out of the spinning parts: about 33–44 rpm with the 4 steel flywheels (5200 g·cm²), so the wheel usually stays inside the band. The table shows how long the motor takes to get back into the band when it doesn't (full-power estimate). The robot itself waits for the band, so it can't fire early |
 | Ball size, ball-to-lip clearance, angle into the cell | Yes | Ball radius kept clear of both lips and the side walls |
 | Where the ball leaves the wheel | Height: yes. Front-to-back: no | You enter the flywheel centre height; the app adds the wheel and ball radius (minus half the *Squeeze*) at right angles to the launch direction: above the axle on the robot's shooter, below it on an undershooter. The front-to-back part of that offset (about 2.5 in) and the distance from the axle to the turret pivot are not modelled |
-| Wheel growth at speed | No | Covered by calibrating efficiency |
+| Wheel growth at speed | No | Covered by calibrating the rpm per m/s |
 | Bounces off the lips or back wall | No | A ball that would hit a lip counts as a miss |
-| Air density, ball wear, battery sag during a burst | No | Recalibrate efficiency if shots drift |
+| Air density, ball wear, battery sag during a burst | No | Recalibrate the rpm per m/s if shots drift |
 
 Spin, drop and robot inputs are in the web app (*Ball*, *Flywheel* and *Robot*). The spinning inertia (5200 g·cm²) comes from SWYFT's spec for the 4 steel flywheels, plus an estimate for the shaft, pulleys, rollers and motor. The motor torque is still a **placeholder**. The inertia doesn't change the robot's tables, only the drop and recovery columns.
 
-This follows FRC 4414 HighTide's approach: physics worked out offline, one speed ratio calibrated from real shots, and the launch angle measured from slow-motion video. They have an adjustable hood and fit polynomials. This shooter has a fixed angle, so it uses lookup tables, and solves moving shots as full 3D flights instead.
+This follows FRC 4414 HighTide's TideShot: physics worked out offline, 1 ms steps, the shot with the best weakest margin, one speed ratio calibrated from a real shot, and the launch angle measured from slow-motion video. Two things differ, because this shooter has no hood:
+- TideShot also picks a hood angle, and handles sideways driving by subtracting the robot's sideways speed from the shot (that needs a hood to fix the angle). Here the angle is fixed, so moving shots are solved as full 3D flights at that angle.
+- TideShot sends small polynomial formulas to the robot. Here the robot reads lookup tables, which follow the physics more closely.
 
 ---
 
@@ -442,7 +453,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] **Shot table** (see [How shots are worked out](#how-shots-are-worked-out)):
   - Launch angle is set to **66.0°**, which is **assumed**. CAD shows a line at 24.01° from horizontal, and the ball leaves at right angles to the line through the flywheel and counter roller axles. Check that the 24° line is that one, and check the angle against slow-motion video of a real shot. A real 24° launch could not reach the raised cell from anywhere on the field.
   - In the web app, set the real flywheel centre height (floor to the middle of the flywheel axle) and squeeze, and weigh a ball.
-  - Calibrate the efficiency from test shots, then paste the new `ShotTable.java`. The table in the repo now uses **placeholder geometry**.
+  - Do the web app's two calibrations (launch angle, then rpm per m/s), then paste the new `ShotTable.java` and `MovingShotTable.java`. The table in the repo now uses **placeholder geometry**.
 - [ ] `ShotCalculator.java`: `LATENCY_SEC`, `MAX_ACCEL_IN_PER_SEC2` and `TOP_SPEED_IN_PER_SEC` (shoot on the move; keep the top speed the same as the web app's). `Flywheel.java`: `WINDOW_MARGIN_RPM`.
 - [x] Flywheel spinning inertia in the web app: 5200 g·cm² (4 SWYFT 72 mm steel flywheels). If you have the web app open from before, press *Use the robot's table settings* to load it. That keeps your calibrated efficiency.
 - [ ] In the web app: the robot's real top speed after the Pedro tune.
