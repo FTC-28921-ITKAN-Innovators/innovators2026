@@ -382,6 +382,21 @@ public class ShotCalculator {
         return i;
     }
 
+    /**
+     * Forget the speed estimate and any held lead, e.g. after the pose was reset by hand.
+     * Like at the start: no shooting until it settles again (SETTLE_LOOPS loops).
+     */
+    public void reset() {
+        lastX = Double.NaN;
+        lastY = Double.NaN;
+        vx = 0.0;
+        vy = 0.0;
+        ax = 0.0;
+        ay = 0.0;
+        settling = SETTLE_LOOPS;
+        haveHeldLead = false;
+    }
+
     private void updateVelocity(double x, double y) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) return;   // localizer glitch: keep the old estimate
         double dt = velocityTimer.seconds();

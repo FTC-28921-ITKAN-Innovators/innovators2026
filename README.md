@@ -66,9 +66,16 @@ The alliance sets which goal the turret aims at and where the robot starts. Apar
 | Right stick button (hold 1 s) | Re-zero the turret (point it straight forward first) |
 | Left stick button | Switch the flower mech between its two positions |
 | X | Auto-hold on/off (holds the robot's position when the sticks are released) |
-| Start | Field-centric only: make the way the robot faces now "forward" |
+| **Options** (Start on an Xbox-style pad) | **Reset the heading.** Point the robot's **front** straight down the field (away from your drivers), then press. See below |
 
 The driver's controller **rumbles** when the flywheel reaches its target speed.
+
+**Resetting the heading (Options button).** The robot works out which way it faces from the odometry. If that drifts, or the robot got bumped hard, the turret (or, in the no-turret TeleOps, the robot itself) aims a little off the goal. To fix it:
+
+1. Turn the robot so its **front** points straight down the field, away from your drivers (the same way it faces at the start spot).
+2. Press **Options**. The controller rumbles.
+
+The robot now takes that direction as its heading. Goal tracking uses it straight away, and so does field-centric "forward". Only the heading changes: the robot's x / y spot on the field stays the same. For about 5 loops (a tenth of a second) it won't feed while it relearns its speed. Line the robot up carefully: if it is 5° off when you press, every shot aims about 5° off.
 
 ### Operator controls (gamepad 2)
 

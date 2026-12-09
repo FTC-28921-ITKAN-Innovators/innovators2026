@@ -47,7 +47,11 @@ import java.util.List;
  *   Left stick button   flower mech: switch position
  *   Right stick button  HOLD 1 s: re-zero turret (turret must be pointing forward)
  *   X                   auto-hold on/off
- *   Start               field-centric only: "forward" = the way the robot faces now
+ *   Options (Start)     reset the heading: point the robot's FRONT straight down the field
+ *                       (away from your drivers), then press. The robot now knows which way
+ *                       it faces, so the turret / auto-aim track the goal correctly again,
+ *                       and field-centric "forward" is reset too. Only the heading changes,
+ *                       not the robot's x / y spot.
  *
  * Gamepad 2 (operator)
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
@@ -233,8 +237,12 @@ public abstract class BaseTeleOp extends OpMode {
     private void handleButtons() {
         // Drive
         if (gamepad1.xWasPressed()) { autoHold = !autoHold; gamepad1.rumble(RUMBLE_MS); }
-        if (gamepad1.startWasPressed() && fieldCentric()) {
-            driverForward = follower.pose().heading();
+        // Both are read every loop so one press can't count twice (they're the same button
+        // on a PS controller: "options" is the PS name for "start")
+        boolean optionsPressed = gamepad1.optionsWasPressed();
+        boolean startPressed = gamepad1.startWasPressed();
+        if (optionsPressed || startPressed) {
+            resetHeading();
             gamepad1.rumble(RUMBLE_MS);
         }
 
@@ -273,6 +281,23 @@ public abstract class BaseTeleOp extends OpMode {
         if (gamepad1.dpadRightWasPressed()) turret.adjustTrim(-Turret.TRIM_STEP_DEG);
         if (gamepad2.leftBumperWasPressed()) turret.adjustTrim(Turret.FINE_TRIM_STEP_DEG);
         if (gamepad2.rightBumperWasPressed()) turret.adjustTrim(-Turret.FINE_TRIM_STEP_DEG);
+    }
+
+    /**
+     * The robot's front points straight down the field (away from our drivers) right now:
+     * set the heading to that, keep x / y. The goal tracking and field-centric drive both use it.
+     */
+    private void resetHeading() {
+        double downField = FieldConstants.startFor(OpModeStorage.alliance).heading();
+        Pose now = follower.pose();
+        Pose fixed = new Pose(now.x(), now.y(), downField);
+        follower.setPose(fixed);
+        // Auto-hold keeps the pose it saved. Save the new one, or it would turn back to the old heading
+        if (follower.holding()) follower.hold(fixed);
+        driverForward = downField;
+        // The turret pivot sits in front of the robot's centre, so a new heading moves it on paper:
+        // don't read that as the robot moving
+        shotCalculator.reset();
     }
 
     /** @param aimTurn turn power from auto-aim (replaces the right stick), or NaN for none */
