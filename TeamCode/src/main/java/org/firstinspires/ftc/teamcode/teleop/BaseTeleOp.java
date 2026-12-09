@@ -109,6 +109,7 @@ public abstract class BaseTeleOp extends OpMode {
     private final ElapsedTime sinceAtSpeedRumble = new ElapsedTime();
 
     private boolean wasShooting = false;
+    private boolean wasFlywheelFault = false;
     private final ElapsedTime sinceShootReleased = new ElapsedTime();
     private boolean wasHeld = false;
     private boolean feeding = false;
@@ -323,9 +324,15 @@ public abstract class BaseTeleOp extends OpMode {
 
     private void runShooterAndIntake(ShotCalculator.Solution shot) {
         boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
+        // A fresh press of shoot also retries after an encoder fault, so the driver doesn't
+        // have to know about A. The fault trips again within 2 s if the encoder still reads nothing.
+        if (shooting && !wasShooting) flywheel.clearFault();
         if (shooting) flywheel.setEnabled(true);
 
         flywheel.update(shot.rpm);
+        // Tell the driver straight away when the flywheel shuts itself off
+        if (flywheel.encoderFault() && !wasFlywheelFault) gamepad1.rumbleBlips(3);
+        wasFlywheelFault = flywheel.encoderFault();
 
         // Only feed when the shot can actually go in from here: a possible shot, the wheel's
         // real speed inside the band that scores, and the turret on target
@@ -385,7 +392,8 @@ public abstract class BaseTeleOp extends OpMode {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
         if (flywheel.encoderFault()) {
-            telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM or backwards, check its cable and wiring (A to retry)");
+            telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM or backwards. Check the encoder cable "
+                    + "(Expansion Hub encoder port 2). Press shoot again or A to retry");
         }
         telemetry.addData("Drive", "%s, auto-hold %s",
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");

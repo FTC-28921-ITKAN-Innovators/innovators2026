@@ -119,6 +119,8 @@ public class Flywheel {
         encoderFault = false;
     }
     public void setEnabled(boolean on) { enabled = on; }
+    /** Try again after an encoder fault (it trips again within 2 s if the encoder still reads nothing). */
+    public void clearFault() { encoderFault = false; }
     public boolean enabled() { return enabled; }
 
     /** D-pad up: shoot a bit faster. */

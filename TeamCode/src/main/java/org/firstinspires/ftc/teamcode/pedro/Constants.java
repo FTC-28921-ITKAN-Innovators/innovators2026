@@ -32,17 +32,18 @@ public class Constants {
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(
             c -> {
-                // SWYFT Drive V2 (110 mm mecanum). Names and directions follow SWYFT's
-                // example code (right side reversed). Confirm with the Mecanum AutoTune.
+                // SWYFT Drive V2 (110 mm mecanum). Left side reversed (tested on the robot).
                 // Control Hub motor ports: 0 bl, 1 fl, 2 br, 3 fr
                 c.frontLeftName.set("fl");
                 c.backLeftName.set("bl");
                 c.frontRightName.set("fr");
                 c.backRightName.set("br");
-                c.frontLeftDirection.set(DcMotorSimple.Direction.FORWARD);
-                c.backLeftDirection.set(DcMotorSimple.Direction.FORWARD);
-                c.frontRightDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.backRightDirection.set(DcMotorSimple.Direction.REVERSE);
+                // All four flipped from SWYFT's example: on our robot forward, strafe and turn
+                // all came out backwards (that's what every motor running reversed does)
+                c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+                c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+                c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
+                c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
 
                 // Brake when the driver lets go of the sticks
                 c.manualBrakeMode.set(true);

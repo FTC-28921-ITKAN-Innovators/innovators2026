@@ -70,6 +70,8 @@ The alliance sets which goal the turret aims at and where the robot starts. Apar
 
 The driver's controller **rumbles** when the flywheel reaches its target speed.
 
+**If the flywheel won't spin (or spins for 2 seconds, then stops):** it shut itself off for safety. Its encoder read about 0 RPM, or read backwards, so the speed control would have pushed full power forever. The controller gives 3 short buzzes and telemetry shows `!! FLYWHEEL OFF`. Check that the flywheel's **encoder cable** is plugged into **Expansion Hub encoder port 2** (the small 4-pin socket next to motor port 2), then press shoot again (or A) to retry.
+
 **Resetting the heading (Options button).** The robot works out which way it faces from the odometry. If that drifts, or the robot got bumped hard, the turret (or, in the no-turret TeleOps, the robot itself) aims a little off the goal. To fix it:
 
 1. Turn the robot so its **front** points straight down the field, away from your drivers (the same way it faces at the start spot).
@@ -291,7 +293,7 @@ The code finds each part by its **name** in the robot configuration on the Drive
 | Servo Hub | 5 | `gate` | Servo | Shooter blocker (the gate) |
 | an I2C port | any | `pinpoint` | goBILDA Pinpoint | Odometry |
 
-- The drive's right side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
+- The drive's left side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
 - If the two intake motors fight each other, flip `IN1_DIRECTION` or `IN2_DIRECTION` in `subsystems/Intake.java`.
 - The no-turret TeleOps don't need `turretEncoder` in the configuration. The turret TeleOps do.
 
