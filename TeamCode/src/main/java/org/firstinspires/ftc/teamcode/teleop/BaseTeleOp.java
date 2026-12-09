@@ -55,6 +55,7 @@ import java.util.List;
  *
  * Gamepad 2 (operator)
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
+ *   Y                   our HIVE tipped: aim at its other end (the raised CELL swapped ends)
  *
  * The turret always tracks this OpMode's alliance goal, from anywhere on the field.
  * The controller rumbles when the flywheel gets inside the band that scores.
@@ -203,7 +204,7 @@ public abstract class BaseTeleOp extends OpMode {
         OpModeStorage.lastPose = null;
         follower.update();
         // Field-centric "forward" = away from this alliance's drivers
-        driverForward = allianceStart.heading();
+        driverForward = FieldConstants.forwardFor(OpModeStorage.alliance);
     }
 
     @Override
@@ -258,6 +259,12 @@ public abstract class BaseTeleOp extends OpMode {
             gamepad1.rumble(RUMBLE_MS);
         }
 
+        // Our HIVE tipped: aim at its other end now
+        if (gamepad2.yWasPressed()) {
+            FieldConstants.flipRaisedEnd(OpModeStorage.alliance);
+            gamepad2.rumble(RUMBLE_MS);
+        }
+
         // Flywheel
         if (gamepad1.aWasPressed()) flywheel.toggle();
         if (gamepad1.dpadUpWasPressed()) flywheel.increaseRpm();
@@ -300,7 +307,7 @@ public abstract class BaseTeleOp extends OpMode {
      * set the heading to that, keep x / y. The goal tracking and field-centric drive both use it.
      */
     private void resetHeading() {
-        double downField = FieldConstants.startFor(OpModeStorage.alliance).heading();
+        double downField = FieldConstants.forwardFor(OpModeStorage.alliance);
         Pose now = follower.pose();
         Pose fixed = new Pose(now.x(), now.y(), downField);
         follower.setPose(fixed);
@@ -438,7 +445,10 @@ public abstract class BaseTeleOp extends OpMode {
                     turret.onTarget() ? "  ON TARGET"
                             : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
         }
-        telemetry.addData("Aiming at", OpModeStorage.alliance + " goal");
+        telemetry.addData("Aiming at", "%s HIVE, %s cell raised (gamepad 2 Y swaps)",
+                OpModeStorage.alliance,
+                FieldConstants.raisedEnd(OpModeStorage.alliance) == FieldConstants.End.HIGH_Y
+                        ? "TOP (rear wall)" : "BOTTOM (audience)");
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
         telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");

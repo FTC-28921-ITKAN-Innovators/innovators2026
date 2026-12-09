@@ -10,10 +10,13 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.FieldConstants;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.shooting.ShotCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.HeadingAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.TurretLock;
 
 import java.util.ArrayList;
@@ -29,21 +32,32 @@ import java.util.Set;
  * Each step drives one path. While it drives, the step's actions run (intake on, flower mech
  * down or up). A step marked SHOOT shoots once the robot has stopped at the end of its path.
  *
- * Shooting works like the "(simple shoot)" TeleOps: no aiming and no shot table. The flywheel
- * spins to Flywheel.SIMPLE_SHOOT_RPM from the start, the robot is aimed by the heading drawn
- * at the end of the path, and the turret servos just hold the turret still (no turret encoder
- * needed: point the turret straight out the back before INIT).
+ * Aiming works like TeleOp: the shot calculator gives the flywheel speed and where to aim, and
+ * it only feeds when the flywheel's actual speed is in the scoring band and the shooter is on
+ * target.
+ *   - TURRET versions: the turret tracks the HIVE the whole time, also while driving, so it is
+ *     already aimed when the robot gets to a shooting spot. Point the turret straight FORWARD
+ *     before INIT: INIT zeroes it there.
+ *   - NO-TURRET versions (fixedShooter() = true): the turret servos hold it still, pointing out
+ *     the back, and at each shooting spot the robot turns on the spot until the shooter faces
+ *     the HIVE. No turret encoder needed.
+ *
+ * Which CELL it aims at: the end of our HIVE on the same side as the next shooting spot (from
+ * below the HIVE's pivot, only the bottom CELL can be scored). The auto plan only shoots from a
+ * side when that side's CELL is raised. TeleOp then starts aiming at the end auto last shot at.
  */
 public abstract class QualiAuto extends OpMode {
 
     /** How long to feed balls into the flywheel at each shooting spot, seconds. */
     public static double FEED_SEC = 1.5;
-    /** Give up on a shot after this long (e.g. the flywheel never gets to speed), seconds. */
+    /** Give up on a shot after this long (e.g. never on target or at speed), seconds. */
     public static double SHOOT_TIMEOUT_SEC = 3.0;
     /** After feeding: wait this long before closing the blocker, so the last ball gets through. */
     public static double BLOCKER_CLOSE_DELAY_SEC = 0.2;
     /** Give up on a path after this long and go on with the next step (e.g. robot stuck), seconds. */
     public static double PATH_TIMEOUT_SEC = 6.0;
+    /** No-turret versions: turn again when the aim moves more than this, degrees. */
+    public static double REAIM_DEG = 1.0;
 
     /** What a step does besides driving its path. */
     protected enum Action {
@@ -84,6 +98,14 @@ public abstract class QualiAuto extends OpMode {
     /** The steps, in order. Built once in init(). */
     protected abstract List<Step> buildSteps();
 
+    /**
+     * true = no turret: the servos hold the turret still (pointing out the back) and the robot
+     * turns to aim at each shooting spot. The turret versions leave this false.
+     */
+    protected boolean fixedShooter() {
+        return false;
+    }
+
     private enum Phase { DRIVING, SHOOTING, CLEARING, DONE }
 
     private List<LynxModule> hubs;
@@ -92,9 +114,13 @@ public abstract class QualiAuto extends OpMode {
     private Flywheel flywheel;
     private Blocker blocker;
     private Flower flower;
-    private TurretLock turretLock;
+    private ShotCalculator shotCalculator;
+    private Turret turret;           // null in the no-turret versions
+    private TurretLock turretLock;   // null in the turret versions
 
     private List<Step> steps = new ArrayList<>();
+    /** For each step: which CELL to aim at (the side of the next shooting spot). */
+    private final List<FieldConstants.End> aimEnds = new ArrayList<>();
     private int index = -1;
     private Phase phase = Phase.DONE;
     private final ElapsedTime phaseTimer = new ElapsedTime();
@@ -102,6 +128,9 @@ public abstract class QualiAuto extends OpMode {
     private double fedSec = 0.0;
     private boolean feeding = false;
     private boolean flywheelOn = true;
+    private double aimErrorDeg = Double.NaN;
+    private double heldHeading = Double.NaN;
+    private Pose shootSpot;
 
     @Override
     public void init() {
@@ -114,23 +143,34 @@ public abstract class QualiAuto extends OpMode {
         flywheel = new Flywheel(hardwareMap);
         blocker = new Blocker(hardwareMap);
         flower = new Flower(hardwareMap);
-        turretLock = new TurretLock(hardwareMap);   // holds the turret still, no encoder needed
+        shotCalculator = new ShotCalculator();
+
+        if (fixedShooter()) {
+            turretLock = new TurretLock(hardwareMap);   // holds the turret still, no encoder needed
+        } else {
+            turret = new Turret(hardwareMap, true);     // a new match: zero here (turret pointing forward)
+            OpModeStorage.turretHomed = true;           // TeleOp keeps this zero
+        }
 
         steps = buildSteps();   // paths are built here, before the match
+        planAimEnds();
         follower.setPose(startPose());
         OpModeStorage.alliance = alliance();
-        OpModeStorage.lastPose = null;   // an old pose must not leak into TeleOp if we stop in INIT
+        FieldConstants.resetRaisedEnds();   // a new match: HIVEs start the way the manual says
+        OpModeStorage.lastPose = null;      // an old pose must not leak into TeleOp
 
-        telemetry.addData("Auto", "%s quali, %d steps", alliance(), steps.size());
+        telemetry.addData("Auto", "%s quali, %d steps, %s", alliance(), steps.size(),
+                fixedShooter() ? "NO TURRET (robot turns to aim)" : "turret tracks the HIVE");
         telemetry.addData("Start here", "x %.1f  y %.1f  heading %.0f°",
                 startPose().x(), startPose().y(), Math.toDegrees(startPose().heading()));
-        telemetry.addLine("Point the turret straight out the back.");
+        telemetry.addLine(fixedShooter() ? "Point the turret straight out the BACK."
+                : "Point the turret straight FORWARD (it was zeroed there).");
         telemetry.update();
     }
 
     @Override
     public void init_loop() {
-        turretLock.update();
+        if (turretLock != null) turretLock.update();
     }
 
     @Override
@@ -151,21 +191,30 @@ public abstract class QualiAuto extends OpMode {
         loopTimer.reset();
 
         follower.update();
-        flywheel.update(flywheelOn ? Flywheel.SIMPLE_SHOOT_RPM : Double.NaN);
-        turretLock.update();
+        Pose pose = follower.pose();
+        Pose goal = FieldConstants.mouthFor(alliance(), aimEnds.get(Math.max(0, index)));
+        ShotCalculator.Solution shot = shotCalculator.solve(pose, goal);
+
+        flywheel.update(flywheelOn ? shot.rpm : Double.NaN);
+        if (turret != null) {
+            turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
+        } else {
+            turretLock.update();
+            aimErrorDeg = HeadingAim.errorDeg(pose, shot.aimPoint, 0.0);
+        }
 
         switch (phase) {
             case DRIVING:
                 if (!follower.isBusy() || phaseTimer.seconds() > PATH_TIMEOUT_SEC) {
                     if (current().actions.contains(Action.SHOOT)) {
-                        beginShooting();
+                        beginShooting(pose);
                     } else {
                         startStep(index + 1);
                     }
                 }
                 break;
             case SHOOTING:
-                shoot(dt);
+                shoot(shot, pose, dt);
                 break;
             case CLEARING:
                 if (phaseTimer.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
@@ -179,24 +228,35 @@ public abstract class QualiAuto extends OpMode {
         }
 
         // Saved every loop, so TeleOp starts from here even if auto is stopped early
-        OpModeStorage.lastPose = follower.pose();
+        OpModeStorage.lastPose = pose;
 
-        Pose pose = follower.pose();
         telemetry.addData("Step", phase == Phase.DONE ? "done"
                 : String.format("%d / %d: %s", index + 1, steps.size(), current().name));
         telemetry.addData("Doing", phase);
         telemetry.addData("Pose", "x %.1f  y %.1f  heading %.1f°",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+        telemetry.addData("Aiming at", "%s HIVE, %s CELL  (%s)", alliance(),
+                aimEnds.get(Math.max(0, index)) == FieldConstants.End.HIGH_Y ? "TOP" : "BOTTOM",
+                shot.valid ? String.format("%.0f in", shot.distanceIn) : shot.problem);
         telemetry.addData("Flywheel", "target %.0f / actual %.0f RPM%s%s",
                 flywheel.targetRpm(), flywheel.currentRpm(),
-                flywheel.atSpeed() ? "  AT SPEED" : "",
+                shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "",
                 flywheel.encoderFault() ? "  !! OFF: encoder fault" : "");
+        if (turret != null) {
+            telemetry.addData("Turret", "%.1f° -> %.1f°%s%s", turret.angle(), turret.targetAngle(),
+                    turret.onTarget() ? "  ON TARGET" : "",
+                    turret.fault() != null ? "  !! " + turret.fault() : "");
+        } else {
+            telemetry.addData("Aim", "robot off by %.1f°%s", aimErrorDeg,
+                    HeadingAim.onTarget(aimErrorDeg) ? "  ON TARGET" : "");
+        }
         telemetry.update();
     }
 
     @Override
     public void stop() {
         if (follower != null) OpModeStorage.lastPose = follower.pose();
+        if (turret != null) turret.stop();
         if (turretLock != null) turretLock.hold();
         if (intake != null) intake.stop();
         if (flywheel != null) flywheel.stop();
@@ -204,6 +264,27 @@ public abstract class QualiAuto extends OpMode {
 
     private Step current() {
         return steps.get(index);
+    }
+
+    /**
+     * Each step aims at the CELL on the side of the next shooting spot, so the turret is already
+     * aimed when it gets there. Steps after the last shot keep aiming where the last shot went.
+     */
+    private void planAimEnds() {
+        FieldConstants.End[] ends = new FieldConstants.End[steps.size()];
+        FieldConstants.End next = null;
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            Step s = steps.get(i);
+            if (s.actions.contains(Action.SHOOT)) next = FieldConstants.endFacing(alliance(), s.path.endPose());
+            ends[i] = next;
+        }
+        FieldConstants.End last = FieldConstants.raisedEnd(alliance());
+        aimEnds.clear();
+        for (FieldConstants.End end : ends) {
+            if (end != null) last = end;
+            aimEnds.add(last);
+        }
+        if (aimEnds.isEmpty()) aimEnds.add(last);
     }
 
     private void startStep(int i) {
@@ -227,25 +308,38 @@ public abstract class QualiAuto extends OpMode {
         phaseTimer.reset();
     }
 
-    private void beginShooting() {
+    private void beginShooting(Pose pose) {
         phase = Phase.SHOOTING;
         phaseTimer.reset();
         fedSec = 0.0;
         feeding = false;
+        heldHeading = Double.NaN;
+        shootSpot = pose;
         intake.stop();
         blocker.open();
     }
 
-    /**
-     * Same rule as simple shoot: start feeding once the wheel is within READY_TOLERANCE_RPM of
-     * its target, keep going until a ball knocks it more than twice that far off.
-     */
-    private void shoot(double dt) {
-        double off = Math.abs(flywheel.currentRpm() - flywheel.targetRpm());
-        boolean ready = flywheel.atSpeed();
-        boolean hold = !flywheel.enabled() || flywheel.encoderFault()
-                || off > 2 * Flywheel.READY_TOLERANCE_RPM;
-        feeding = blocker.fullyOpen() && (ready || (feeding && !hold));
+    /** Same rule as TeleOp: feed only with a possible shot, the speed in the band and the shooter on target. */
+    private void shoot(ShotCalculator.Solution shot, Pose pose, double dt) {
+        boolean aimed;
+        if (turret != null) {
+            aimed = turret.onTarget();
+        } else {
+            // Turn on the spot until the shooter faces the aim point
+            if (!Double.isNaN(aimErrorDeg)) {
+                double want = pose.heading() + Math.toRadians(aimErrorDeg);
+                if (Double.isNaN(heldHeading)
+                        || Math.abs(Math.toDegrees(wrap(want - heldHeading))) > REAIM_DEG) {
+                    heldHeading = want;
+                    follower.hold(new Pose(shootSpot.x(), shootSpot.y(), heldHeading));
+                }
+            }
+            aimed = HeadingAim.onTarget(aimErrorDeg);
+        }
+
+        boolean ready = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) && aimed;
+        boolean hold = !shot.valid || flywheel.outsideWindow(shot.minRpm, shot.maxRpm);
+        feeding = blocker.fullyOpen() && (ready || (feeding && !hold && aimed));
 
         if (feeding) {
             intake.feed();
@@ -256,8 +350,14 @@ public abstract class QualiAuto extends OpMode {
 
         if (fedSec >= FEED_SEC || phaseTimer.seconds() > SHOOT_TIMEOUT_SEC) {
             intake.stop();
+            // TeleOp starts aiming at the end we last shot at
+            FieldConstants.setRaisedEnd(alliance(), aimEnds.get(index));
             phase = Phase.CLEARING;
             phaseTimer.reset();
         }
+    }
+
+    private static double wrap(double radians) {
+        return Math.atan2(Math.sin(radians), Math.cos(radians));
     }
 }
