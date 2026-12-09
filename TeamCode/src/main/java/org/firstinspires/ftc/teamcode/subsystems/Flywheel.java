@@ -73,14 +73,14 @@ public class Flywheel {
 
     /**
      * Fixed flywheel speed for the "(simple shoot)" TeleOps (no distance table, no aiming).
-     * About the middle of the shot table's range (2511 rpm at 31 in, 3515 rpm at 110 in).
+     * About the middle of the shot table's range (2568 to 3544 rpm over 33 to 110 in).
      * The D-pad up / down adjustment is still added on top.
      */
     public static double SIMPLE_SHOOT_RPM = 3000.0;
 
     /**
      * Speed the wheel idles at whenever it isn't shooting, in TeleOp and in auto, so a shot only
-     * has a little way to spin up (the shot table runs from 2511 to 3515 rpm). The D-pad
+     * has a little way to spin up (the shot table runs from 2568 to 3544 rpm). The D-pad
      * adjustment is not added to it.
      */
     public static double IDLE_RPM = 2500.0;

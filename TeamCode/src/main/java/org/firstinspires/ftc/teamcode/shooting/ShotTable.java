@@ -5,14 +5,17 @@ package org.firstinspires.ftc.teamcode.shooting;
  * Don't edit the numbers by hand: change the inputs in the web app, then paste the new file.
  *
  * Target: the raised HIVE cell's mouth (BIOBUZZ field CAD), facing the robot.
- * Inputs: launch 66.0 deg, exit height 14.0 in (flywheel centre 12.9 in), max 60 deg into the cell,
- *         flywheel 72 mm + 16 mm rollers (50T/35T), efficiency 0.85,
- *         ball 2.80 in / 25 g, drag coefficient 0.47, max usable 5100 rpm,
+ * Inputs: launch 66.0 deg, exit height 12.0 in (flywheel centre 10.8 in), max 60 deg into the cell,
+ *         flywheel 72 mm + 3 x 16 mm rollers turning 1.429x the flywheel, efficiency 0.85,
+ *         motor -> flywheel 1.000 (Flywheel.GEAR_RATIO must match),
+ *         ball 2.85 in / 25 g, squeezed 2.14 mm at the counter rollers (gap 70.253 mm), drag coefficient 0.47, max usable 5100 rpm,
  *         RPM with the most room for error (FRC 4414 style): speed wobble 60 rpm, angle wobble 1.5 deg.
  * Flights stepped 1 ms at a time, like FRC 4414's TideShot.
  * Spin: flywheel under the ball (backspin), counter rollers, Magnus lift x1.00, spin decay 0.30 per second.
- * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), exit height, efficiency
- * (calibrated as wheel rpm per m/s of ball speed from a parked shot) and ball mass are assumptions.
+ * Surfaces: grip tape on the flywheel; goBILDA intake roller wheels; the copper-taped 3D printed hood bit only guides the ball.
+ * CHECK BEFORE TRUSTING: the launch angle (read from the CAD), efficiency (calibrated as wheel
+ * rpm per m/s of ball speed from a parked shot) and ball mass are assumptions. The flywheel centre
+ * height (275 mm) is measured; the exit height follows from it.
  */
 public final class ShotTable {
 
@@ -23,46 +26,41 @@ public final class ShotTable {
      * (sorted, smallest first).
      */
     public static final double[] DISTANCE_IN = {
-            31, 33, 35, 37, 39, 41, 43, 45, 47, 49,
-            51, 53, 55, 57, 59, 61, 63, 65, 67, 69,
-            71, 73, 75, 77, 79, 81, 83, 85, 87, 89,
-            91, 93, 95, 97, 99, 101, 103, 105, 107, 109,
-            110
+            33, 35, 37, 39, 41, 43, 45, 47, 49, 51,
+            53, 55, 57, 59, 61, 63, 65, 67, 69, 71,
+            73, 75, 77, 79, 81, 83, 85, 87, 89, 91,
+            93, 95, 97, 99, 101, 103, 105, 107, 109, 110
     };
 
     /** Flywheel speed for that distance. */
     public static final double[] RPM = {
-            2511, 2539, 2530, 2511, 2511, 2520, 2530, 2549, 2568, 2587,
-            2606, 2634, 2662, 2691, 2710, 2748, 2776, 2805, 2833, 2861,
-            2890, 2928, 2956, 2994, 3022, 3060, 3089, 3117, 3155, 3193,
-            3212, 3250, 3288, 3316, 3335, 3373, 3411, 3439, 3458, 3496,
-            3515
+            2625, 2606, 2577, 2568, 2577, 2577, 2596, 2615, 2634, 2653,
+            2672, 2700, 2729, 2748, 2786, 2814, 2842, 2871, 2899, 2928,
+            2966, 2994, 3022, 3060, 3079, 3117, 3155, 3193, 3221, 3250,
+            3278, 3316, 3335, 3373, 3411, 3439, 3468, 3496, 3534, 3544
     };
 
     /** Slowest flywheel speed that still scores from that distance (ball clears the lower lip). */
     public static final double[] RPM_MIN = {
-            2464, 2417, 2388, 2379, 2379, 2388, 2407, 2426, 2445, 2464,
-            2492, 2521, 2549, 2578, 2606, 2644, 2672, 2701, 2729, 2767,
-            2796, 2833, 2862, 2890, 2928, 2957, 2995, 3023, 3051, 3089,
-            3118, 3156, 3184, 3222, 3250, 3288, 3317, 3355, 3383, 3411,
-            3430
+            2511, 2464, 2445, 2436, 2445, 2454, 2473, 2492, 2511, 2530,
+            2559, 2587, 2616, 2644, 2672, 2701, 2739, 2767, 2796, 2824,
+            2862, 2890, 2928, 2957, 2985, 3023, 3051, 3089, 3118, 3156,
+            3184, 3222, 3250, 3288, 3317, 3345, 3383, 3411, 3449, 3468
     };
 
     /** Fastest flywheel speed that still scores from that distance (ball clears the upper lip). */
     public static final double[] RPM_MAX = {
-            2615, 2671, 2652, 2643, 2643, 2652, 2662, 2671, 2690, 2709,
-            2728, 2757, 2776, 2804, 2823, 2851, 2880, 2908, 2937, 2965,
-            2994, 3022, 3050, 3079, 3117, 3145, 3174, 3202, 3230, 3268,
-            3297, 3325, 3363, 3391, 3420, 3448, 3486, 3515, 3543, 3581,
-            3590
+            2747, 2719, 2709, 2700, 2700, 2709, 2719, 2738, 2757, 2776,
+            2795, 2814, 2842, 2861, 2889, 2918, 2946, 2975, 3003, 3031,
+            3060, 3088, 3117, 3145, 3174, 3202, 3240, 3268, 3297, 3325,
+            3363, 3391, 3420, 3458, 3486, 3515, 3553, 3581, 3609, 3628
     };
 
     /** How long the ball takes to reach the cell mouth, seconds (for shoot on the move). */
     public static final double[] TIME_OF_FLIGHT_SEC = {
-            0.374, 0.413, 0.444, 0.471, 0.498, 0.524, 0.548, 0.572, 0.594, 0.616,
-            0.637, 0.658, 0.679, 0.699, 0.717, 0.737, 0.755, 0.774, 0.791, 0.809,
-            0.826, 0.844, 0.860, 0.878, 0.894, 0.910, 0.926, 0.942, 0.958, 0.974,
-            0.988, 1.004, 1.020, 1.034, 1.048, 1.063, 1.078, 1.092, 1.105, 1.120,
-            1.128
+            0.402, 0.434, 0.462, 0.489, 0.516, 0.540, 0.565, 0.588, 0.610, 0.632,
+            0.653, 0.673, 0.694, 0.713, 0.733, 0.752, 0.770, 0.788, 0.806, 0.823,
+            0.841, 0.858, 0.875, 0.892, 0.907, 0.924, 0.941, 0.958, 0.973, 0.988,
+            1.003, 1.019, 1.033, 1.049, 1.064, 1.078, 1.093, 1.107, 1.122, 1.128
     };
 }
