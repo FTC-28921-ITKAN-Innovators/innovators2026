@@ -281,7 +281,7 @@ The code finds each part by its **name** in the robot configuration on the Drive
 | Expansion Hub, motors | 0 | `turretEncoder` | Motor | Later, when the turret encoder is fitted: only the encoder cable goes here. Port 0 (or 3) counts fast enough for it, and 3 is taken |
 | Servo Hub | 0 | `flower` | Servo | Flower mech |
 | Servo Hub | 1, 2, 3, 4 | `turret1`, `turret2`, `turret3`, `turret4` | Continuous Rotation Servo | Turret servos (port 1 = `turret1`, and so on) |
-| Servo Hub | 5 | `blocker` | Servo | Shooter blocker |
+| Servo Hub | 5 | `gate` | Servo | Shooter blocker (the gate) |
 | an I2C port | any | `pinpoint` | goBILDA Pinpoint | Odometry |
 
 - The drive's right side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
