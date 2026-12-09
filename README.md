@@ -2,7 +2,7 @@
 
 Robot code for **FTC Team 28921, ITKAN Innovators**, for the 2026-2027 season.
 
-The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). Right now it has the TeleOp only. There is no autonomous yet.
+The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and two qualification autonomous routines (Blue Quali and Red Quali).
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 
@@ -18,7 +18,7 @@ In order. Each step links to the details.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the launch angle from slow-motion video (66° is assumed), measure the flywheel centre height and weigh a ball, then calibrate the efficiency from test shots in the web app and paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Set the servo positions** for the blocker and the flower.
-9. **Write an autonomous.** There is none yet. TeleOp already picks up the position where an auto ends (see [Handing the position from auto to TeleOp](#handing-the-position-from-auto-to-teleop)).
+9. **Test the autonomous** (Blue Quali, Red Quali) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
 
@@ -203,6 +203,38 @@ This follows FRC 4414 HighTide's approach: physics worked out offline, one speed
 
 ---
 
+## Autonomous
+
+There are two: **Blue Quali** and **Red Quali** (in the Autonomous list on the Driver Station). They follow the paths drawn in the Pedro visualizer, saved in the repo as `paths/blue_quali.pp` and `paths/red_quali.pp`. The Red one is the Blue one turned half a turn around the middle of the field.
+
+**Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. Point the turret straight out the back.
+
+**What it does, step by step** (the same on both sides):
+
+| Step | Path | While driving | At the end |
+| --- | --- | --- | --- |
+| 1 | Garden line | intake on | |
+| 2 | Straight back to the rear spot | intake on | **shoot** (the GARDEN) |
+| 3 | Over the HIVE's corner into the side wall FLOWER | flower mech down, intake on (blocker shut) | |
+| 4 | Back off it, turning, down beside the HIVE | flower mech back up, intake on | |
+| 5 | Round the HIVE's corner into the FLOWER spot | intake on | **shoot** (the side wall FLOWER's POLLEN) |
+| 6 | Straight into the end wall FLOWER | intake on | **shoot** |
+| 7 | Out of the FLOWER into the LOADING ZONE | intake on | |
+| 8 | Back out to the FLOWER spot | intake on | **shoot** (the partner's) |
+| 9–11 | Park beside the HIVE, along the wall | intake and flywheel off | |
+
+- **Shooting works like simple shoot:** the flywheel spins to `SIMPLE_SHOOT_RPM` (3000) from the start. At a shooting spot the blocker opens, and it feeds while the wheel is within 100 RPM of that, for `FEED_SEC` (1.5 s) in total. No aiming: the robot is aimed by the heading drawn at the end of the path, with the shooter out the back.
+- **If something goes wrong it moves on:** a shot gives up after `SHOOT_TIMEOUT_SEC` (3 s), for example when the flywheel never gets to speed, and a path gives up after `PATH_TIMEOUT_SEC` (6 s), for example when the robot is stuck.
+- **TeleOp starts where auto ended.** The pose is saved every loop, so this works even if auto is stopped early.
+- **Flower mech:** "down" is the flower's position B (`POSITION_B` in `subsystems/Flower.java`), and "up" is position A, where it starts. If that's the wrong way round, swap `FLOWER_DOWN` and `FLOWER_UP` in steps 3 and 4.
+- **The settings** (`FEED_SEC`, `SHOOT_TIMEOUT_SEC`, `PATH_TIMEOUT_SEC`, `BLOCKER_CLOSE_DELAY_SEC`) and what each step does are in `auto/QualiAuto.java`. The paths are in `auto/BlueQualiAuto.java` and `auto/RedQualiAuto.java`.
+
+**The paths only drive accurately once the Pedro tuners have run** (see [Tuning checklist](#tuning-checklist)). The Foresight numbers in `pedro/Constants.java` are still Pedro's examples. Test it slowly first, on half a field, with someone ready to stop it.
+
+**To change a path:** edit it in the visualizer, save the `.pp` file over the one in `paths/`, and copy the new numbers into `BlueQualiAuto.java` or `RedQualiAuto.java` (or ask for those files to be made again from the `.pp` file). Each step in the Java file is one line from the visualizer, in the same order.
+
+---
+
 ## Test OpModes
 
 These are for testing on the bench, not for matches. On the Driver Station they're in the group **Test**.
@@ -323,6 +355,53 @@ To check that it compiles without a robot, run this from the project folder:
 ```
 ./gradlew :TeamCode:compileDebugJavaWithJavac
 ```
+
+### Connecting to the robot over Wi-Fi
+
+1. Turn the robot on and connect your laptop to the **robot's Wi-Fi** (the Control Hub's network).
+2. Open a terminal. Android Studio has one built in: the **Terminal** tab at the bottom.
+3. Run the command for your computer:
+
+   **Windows** (PowerShell, which is what Android Studio's Terminal uses on Windows):
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" connect 192.168.43.1:5555
+   ```
+
+   **Mac** (Terminal):
+   ```bash
+   ~/Library/Android/sdk/platform-tools/adb connect 192.168.43.1:5555
+   ```
+
+4. It should say `connected to 192.168.43.1:5555`. The Control Hub now shows up in Android Studio's device list at the top (as "REV Robotics Control Hub" or similar).
+
+- `192.168.43.1` is the Control Hub's address on its own Wi-Fi, and `5555` is the port for connecting. Both are always the same.
+- If it says `failed to connect` or `unable to connect`, check that the laptop is on the robot's Wi-Fi, not your home or school Wi-Fi. Then run the command again.
+- If Android Studio put its SDK somewhere else, the path is in **Settings → Languages & Frameworks → Android SDK** ("Android SDK Location"). Use that folder followed by `platform-tools`.
+- To disconnect: same command with `disconnect` instead of `connect`.
+
+### Putting the code on the robot
+
+1. Connect to the robot (above, or with a USB cable).
+2. In Android Studio, pick the Control Hub in the device list at the top, and **TeamCode** in the box next to it.
+3. Press the green **Run** button (▶). It builds the code and installs it on the Control Hub. That takes about a minute.
+4. On the Driver Station, the new OpModes show up in the list. If an OpMode is missing, the build put an older version on: press Run again.
+
+### Sending your changes to GitHub (commit and push)
+
+Do this from Android Studio, so the whole team gets your changes. The first time only:
+
+- **Sign in to GitHub:** **Settings** (on a Mac: **Android Studio → Settings**) **→ Version Control → GitHub → +**, then **Log In via GitHub**. Your GitHub account must be in the team's organization.
+- **Put your name on your commits:** in the Terminal tab run `git config --global user.name "Your Name"`. Otherwise your commits don't show who made them.
+
+Every time:
+
+1. **Get the latest code first:** **Git → Pull** (or **Update Project**: Ctrl+T on Windows, Cmd+T on a Mac). This brings in your teammates' changes, so yours go on top of them.
+2. **Commit:** **Git → Commit** (Ctrl+K / Cmd+K). Tick the files you changed, write a short message that says what you changed (for example "Flywheel speed 3000 to 3200"), then press **Commit**. This saves a snapshot on your laptop only.
+3. **Push:** **Git → Push** (Ctrl+Shift+K / Cmd+Shift+K), then **Push**. Now it's on GitHub for everyone.
+
+- **"Push rejected" or "fetch first":** someone pushed since you pulled. Do step 1 again, then push.
+- **"Permission denied" or error 403:** GitHub refused your login. Log out and back in under **Settings → Version Control → GitHub**. If that doesn't help, make a **classic personal access token** on GitHub (**Settings → Developer settings → Personal access tokens → Tokens (classic)**, tick `repo`) and paste it when Android Studio asks for a password. Keep the token private: never put it in the code, a commit message or a chat.
+- Never commit passwords, keys or tokens. Check the file list in the Commit window before you press Commit.
 
 ---
 
