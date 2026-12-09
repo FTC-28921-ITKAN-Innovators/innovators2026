@@ -1,0 +1,34 @@
+package org.firstinspires.ftc.teamcode.teleop;
+
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import org.firstinspires.ftc.teamcode.FieldConstants;
+
+/**
+ * Blue alliance, field-centric driving, SIMPLE SHOOT: no turret encoder needed (the turret
+ * servos hold it still, pointing out the back), no auto-aim and no shot table. Hold the right
+ * trigger: the flywheel spins to a fixed speed (Flywheel.SIMPLE_SHOOT_RPM) and feeds once it gets
+ * there. You aim by driving. The other Blue TeleOps are unchanged.
+ */
+@TeleOp(name = "Blue Field Centric (simple shoot)", group = "Blue")
+public class BlueFieldCentricSimpleShootTeleOp extends BaseTeleOp {
+    @Override
+    protected boolean fieldCentric() {
+        return true;
+    }
+
+    @Override
+    protected FieldConstants.Alliance alliance() {
+        return FieldConstants.Alliance.BLUE;
+    }
+
+    @Override
+    protected boolean fixedShooter() {
+        return true;
+    }
+
+    @Override
+    protected boolean simpleShoot() {
+        return true;
+    }
+}

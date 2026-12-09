@@ -87,6 +87,15 @@ The robot now takes that direction as its heading. Goal tracking uses it straigh
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
+### Simple shoot TeleOps (no aiming, fixed speed)
+
+The easiest way to shoot while the shooting isn't tuned yet. There are four: **Blue Field Centric (simple shoot)**, **Blue Robot Centric (simple shoot)**, **Red Field Centric (simple shoot)** and **Red Robot Centric (simple shoot)**. All the other TeleOps are unchanged.
+
+- **Hold right trigger:** the flywheel spins to a fixed **3000 RPM** (`SIMPLE_SHOOT_RPM` in `subsystems/Flywheel.java`). It starts feeding once the wheel is within 100 RPM of that, and pauses if a ball knocks it more than 200 RPM off. Distance doesn't matter: there's no shot table.
+- **You aim by driving.** The robot never turns itself, and the turret servos just hold the turret still (like the no-turret TeleOps), so no turret encoder is needed. Point the turret straight out the back before INIT.
+- **D-pad up / down** still changes the speed by 100 RPM per press, and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
+- Telemetry shows `SIMPLE SHOOT` and `AT SPEED` when the wheel is at the fixed speed.
+
 ### No-turret TeleOps (turret encoder not fitted)
 
 For driving and shooting before the turret encoder is on the robot. There are four of them, next to the turret ones: **Blue Field Centric (no turret)**, **Blue Robot Centric (no turret)**, **Red Field Centric (no turret)** and **Red Robot Centric (no turret)**. The four turret TeleOps above are unchanged.
