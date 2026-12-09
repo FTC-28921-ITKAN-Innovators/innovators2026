@@ -44,7 +44,7 @@ import java.util.Set;
  *
  * Which CELL it aims at: the end of our HIVE on the same side as the next shooting spot (from
  * below the HIVE's pivot, only the bottom CELL can be scored). The auto plan only shoots from a
- * side when that side's CELL is raised. TeleOp then starts aiming at the end auto last shot at.
+ * side when that side's CELL is raised. TeleOp picks its own CELL: the one in the robot's half.
  */
 public abstract class QualiAuto extends OpMode {
 
@@ -69,7 +69,7 @@ public abstract class QualiAuto extends OpMode {
         FLOWER_UP,
         /** Shoot once the robot has stopped at the end of the path. */
         SHOOT,
-        /** Parking: intake and flywheel off. */
+        /** Parking: intake off (the flywheel keeps idling). */
         PARK
     }
 
@@ -127,7 +127,6 @@ public abstract class QualiAuto extends OpMode {
     private final ElapsedTime loopTimer = new ElapsedTime();
     private double fedSec = 0.0;
     private boolean feeding = false;
-    private boolean flywheelOn = true;
     private double aimErrorDeg = Double.NaN;
     private double heldHeading = Double.NaN;
     private Pose shootSpot;
@@ -179,7 +178,7 @@ public abstract class QualiAuto extends OpMode {
         flower.start();
         follower.setPose(startPose());   // again, in case the localizer reset during INIT
         follower.update();
-        flywheel.setEnabled(true);       // spin up now, so it's ready for the first shot
+        flywheel.setEnabled(true);       // idles at Flywheel.IDLE_RPM all auto
         loopTimer.reset();
         startStep(0);
     }
@@ -195,7 +194,9 @@ public abstract class QualiAuto extends OpMode {
         Pose goal = FieldConstants.mouthFor(alliance(), aimEnds.get(Math.max(0, index)));
         ShotCalculator.Solution shot = shotCalculator.solve(pose, goal);
 
-        flywheel.update(flywheelOn ? shot.rpm : Double.NaN);
+        // The shot's speed at a shooting spot (until the blocker has closed); idle everywhere else
+        if (phase == Phase.SHOOTING || phase == Phase.CLEARING) flywheel.update(shot.rpm);
+        else flywheel.idle();
         if (turret != null) {
             turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         } else {
@@ -293,13 +294,11 @@ public abstract class QualiAuto extends OpMode {
             phase = Phase.DONE;
             index = steps.size() - 1;
             intake.stop();
-            flywheelOn = false;
             return;
         }
         Step s = current();
         if (s.actions.contains(Action.FLOWER_DOWN) && !flower.atPositionB()) flower.toggle();
         if (s.actions.contains(Action.FLOWER_UP) && flower.atPositionB()) flower.toggle();
-        if (s.actions.contains(Action.PARK)) flywheelOn = false;
         if (s.actions.contains(Action.INTAKE)) intake.intake();
         else intake.stop();
 
@@ -350,8 +349,6 @@ public abstract class QualiAuto extends OpMode {
 
         if (fedSec >= FEED_SEC || phaseTimer.seconds() > SHOOT_TIMEOUT_SEC) {
             intake.stop();
-            // TeleOp starts aiming at the end we last shot at
-            FieldConstants.setRaisedEnd(alliance(), aimEnds.get(index));
             phase = Phase.CLEARING;
             phaseTimer.reset();
         }

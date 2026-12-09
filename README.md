@@ -42,7 +42,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 
 ### Before pressing start (INIT)
 
-1. **Pick the right alliance's TeleOp.** The turret aims at that alliance's HIVE (the raised CELL's mouth).
+1. **Pick the right alliance's TeleOp.** The turret aims at that alliance's HIVE: the CELL on the robot's half of the field.
 2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be pointing **straight forward** at that moment.
 3. **Robot position:**
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
@@ -54,21 +54,21 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 | --- | --- |
 | Left stick | Drive and strafe |
 | Right stick X | Turn |
-| Right bumper (hold) | Precision driving (slow) |
+| Right bumper | Switch the flower mech between its two positions |
 | **Left trigger** (hold) | Intake |
 | Left bumper (hold) | Outtake (spit balls out) |
-| **Right trigger** (hold) | **Shoot**: spins up the flywheel, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
-| A | Flywheel on/off |
+| **Right trigger** (hold) | **Shoot**: spins the flywheel up from its idle speed to the shot's speed, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
+| A | Flywheel on/off. It starts **on** and idles at 2500 rpm (`Flywheel.IDLE_RPM`) whenever you aren't shooting, so a shot only has a little way to spin up |
 | D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed the shot table picks) |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Y | Clear a turret fault |
 | Right stick button (hold 1 s) | Re-zero the turret (point it straight forward first) |
-| Left stick button | Switch the flower mech between its two positions |
+| Left stick button (hold) | Precision driving (slow) |
 | X | Auto-hold on/off (holds the robot's position when the sticks are released) |
 | **Options** (Start on an Xbox-style pad) | **Reset the heading.** Point the robot's **front** straight down the field (away from your drivers), then press. See below |
 
-The driver's controller **rumbles** when the flywheel reaches its target speed.
+The driver's controller **rumbles** when the flywheel reaches the shot's speed while you hold shoot.
 
 **If the flywheel won't spin (or spins for 2 seconds, then stops):** it shut itself off for safety. Its encoder read about 0 RPM, or read backwards, so the speed control would have pushed full power forever. The controller gives 3 short buzzes and telemetry shows `!! FLYWHEEL OFF`. Check that the flywheel's **encoder cable** is plugged into **Expansion Hub encoder port 2** (the small 4-pin socket next to motor port 2), then press shoot again (or A) to retry.
 
@@ -79,12 +79,21 @@ The driver's controller **rumbles** when the flywheel reaches its target speed.
 
 The robot now takes that direction as its heading. Goal tracking uses it straight away, and so does field-centric "forward". Only the heading changes: the robot's x / y spot on the field stays the same. For about 5 loops (a tenth of a second) it won't feed while it relearns its speed. Line the robot up carefully: if it is 5° off when you press, every shot aims about 5° off.
 
+### Which CELL TeleOp aims at
+
+The turret (or, in the no-turret TeleOps, the robot) aims at the CELL at the end of our HIVE in the half of the field the robot is in:
+- robot in the **audience half**: the audience-side CELL;
+- robot in the **scoring table half**: the scoring-table-side CELL.
+
+Nobody has to press anything when the HIVE tips. The halves split at the middle of our HIVE (y = 72 in). The aim only switches once the robot is 3 in past the middle (`SIDE_SWITCH_IN` in `teleop/BaseTeleOp.java`), so the turret doesn't flick back and forth while you drive along it. Telemetry (`Aiming at`) shows which CELL it aims at.
+
+The shot table is worked out for a raised CELL's mouth. If the CELL in your half is the lowered one, the flywheel speed will probably be wrong, so drive to the raised CELL's half to shoot.
+
 ### Operator controls (gamepad 2)
 
 | Input | Action |
 | --- | --- |
 | Left / right bumper | Turret aim 1° left / right per press (fine steps; the driver's D-pad does 5°) |
-| **Y** | **Our HIVE tipped:** aim at its other end. Press it every time our HIVE tips, so the aim follows the raised CELL. The controller rumbles, and telemetry (`Aiming at`) shows which end it aims at |
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
@@ -114,7 +123,7 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### How the turret works
 
-- It **always tracks your alliance's HIVE** (the raised CELL's mouth), from anywhere on the field, using the odometry position.
+- It **always tracks your alliance's HIVE** from anywhere on the field, using the odometry position. It aims at the mouth of the CELL on the robot's half of the field (see [Which CELL TeleOp aims at](#which-cell-teleop-aims-at)).
 - **How it aims** (`subsystems/Turret.java`): the 4 CR servos get a power worked out every loop from the turret's encoder (about 49 ticks per turret degree). The power is:
   - **P** (`KP`): more power the further off target it is;
   - **D** (`KD`): less power the faster the turret turns compared with the speed the feedforwards expect, so it doesn't overshoot. It acts on that gap, not on the raw speed, so it never fights the feedforwards (that would leave the turret trailing by about 2° on fast passes);
@@ -236,10 +245,10 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 | 6 | Straight into the end wall FLOWER | intake on | **shoot** |
 | 7 | Out of the FLOWER into the LOADING ZONE | intake on | |
 | 8 | Back out to the FLOWER spot | intake on | **shoot** (the partner's) |
-| 9–11 | Park beside the HIVE, along the wall | intake and flywheel off | |
+| 9–11 | Park beside the HIVE, along the wall | intake off (flywheel keeps idling) | |
 
-- **Shooting works like TeleOp:** the shot calculator picks the flywheel speed for the distance (from the start, so the wheel is ready) and where to aim. At a shooting spot the blocker opens. It feeds only when the shot is possible, the wheel's actual speed is in the scoring band and the shooter is on target (turret, or robot turned, within 2°), for `FEED_SEC` (1.5 s) of feeding in total.
-- **Which CELL it aims at:** the end of our HIVE on the same side as the next shooting spot. From below the HIVE only the bottom CELL can be scored, and the plan only shoots from a side when that side's CELL is raised. Telemetry shows it (`Aiming at`). After auto, TeleOp starts aiming at the end auto last shot at; the operator's **Y** swaps it.
+- **Shooting works like TeleOp:** the flywheel idles at 2500 rpm all auto. At a shooting spot it spins to the speed the shot calculator picks for the distance, and the blocker opens. The turret aims all the time. It feeds only when the shot is possible, the wheel's actual speed is in the scoring band and the shooter is on target (turret, or robot turned, within 2°), for `FEED_SEC` (1.5 s) of feeding in total.
+- **Which CELL it aims at:** the end of our HIVE on the same side as the next shooting spot. From below the HIVE only the bottom CELL can be scored, and the plan only shoots from a side when that side's CELL is raised. Telemetry shows it (`Aiming at`). In TeleOp the aim follows the robot instead (see [Which CELL TeleOp aims at](#which-cell-teleop-aims-at)).
 - **Checked on a laptop:** all 8 shots (4 per side) are 38 to 47 in from the CELL, inside the shot table, and within the turret's reach. Without the turret the robot turns up to about 94° at the rear spot (step 2) and 14 to 19° at the FLOWER spots. At the rear spot the robot is close to the wall, so check that it has room to turn.
 - **If something goes wrong it moves on:** a shot gives up after `SHOOT_TIMEOUT_SEC` (3 s), for example when the flywheel never gets to speed, and a path gives up after `PATH_TIMEOUT_SEC` (6 s), for example when the robot is stuck.
 - **TeleOp starts where auto ended.** The pose is saved every loop, so this works even if auto is stopped early.
@@ -470,8 +479,8 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 **5. Field** (`FieldConstants.java`)
 - How the field sits in the code (the same frame as the Pedro visualizer and the auto paths): the audience is at the bottom (low y), red's drivers at the left wall, blue's at the right wall. The field is the same after half a turn (the GARDENs are in opposite corners).
 - [ ] `BLUE_HIVE` (84.5, 72) and `RED_HIVE` (59.5, 72): the HIVE pivots, seen from above, taken from the field drawing. Check them: drive the turret pivot right under each HIVE's pivot and copy the X/Y from telemetry.
-- The code aims at the raised CELL's mouth: 15.7 in (`MOUTH_OFFSET_IN`) from the pivot, toward the raised end.
-- [ ] `BLUE_RAISED_AT_START` (top end) and `RED_RAISED_AT_START` (bottom end): which end starts raised. The manual says the CELL that points at a FLOWER starts tilted down. Check this on the real field. During TeleOp, the operator's **Y** swaps the end each time our HIVE tips.
+- The code aims at a CELL's mouth: 15.7 in (`MOUTH_OFFSET_IN`) from the pivot, toward that end.
+- [ ] `BLUE_RAISED_AT_START` (top end) and `RED_RAISED_AT_START` (bottom end): which end starts raised. The manual says the CELL that points at a FLOWER starts tilted down. Check this on the real field. TeleOp doesn't use this: it aims at the CELL on the robot's half of the field.
 - `BLUE_START` and `RED_START` are the autos' start points. `BLUE_FORWARD_DEG` (180) and `RED_FORWARD_DEG` (0) set field-centric "forward" and the Options heading reset: straight away from that alliance's drivers.
 
 ---

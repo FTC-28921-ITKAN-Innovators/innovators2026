@@ -78,6 +78,13 @@ public class Flywheel {
      */
     public static double SIMPLE_SHOOT_RPM = 3000.0;
 
+    /**
+     * Speed the wheel idles at whenever it isn't shooting, in TeleOp and in auto, so a shot only
+     * has a little way to spin up (the shot table runs from 2511 to 3515 rpm). The D-pad
+     * adjustment is not added to it.
+     */
+    public static double IDLE_RPM = 2500.0;
+
     /** RPM added or removed by each D-pad up / down press, on top of the calculated speed. */
     public static double RPM_STEP = 100.0;
     /** The driver's adjustment can't go further than this either way. */
@@ -146,15 +153,26 @@ public class Flywheel {
     public double rpmOffset() { return rpmOffset; }
 
     /**
-     * Call every loop.
-     * @param shotRpm flywheel speed the shot calculator worked out for this shot
+     * Call every loop while shooting.
+     * @param shotRpm flywheel speed the shot calculator worked out for this shot. NaN (no shot
+     *                possible from here) idles at IDLE_RPM instead. 0 coasts.
      */
     public void update(double shotRpm) {
-        if (!enabled || encoderFault || Double.isNaN(shotRpm) || Double.isInfinite(shotRpm)) {
-            targetRpm = 0.0;   // off, or no sensible speed asked for: coast
+        if (Double.isNaN(shotRpm) || Double.isInfinite(shotRpm)) run(IDLE_RPM);
+        else if (shotRpm <= 0.0) run(0.0);
+        else run(shotRpm + rpmOffset);   // calculated speed plus the driver's adjustment
+    }
+
+    /** Call every loop instead of update() when not shooting: spin at IDLE_RPM. */
+    public void idle() {
+        run(IDLE_RPM);
+    }
+
+    private void run(double wantedRpm) {
+        if (!enabled || encoderFault) {
+            targetRpm = 0.0;   // turned off, or the encoder failed: coast
         } else {
-            // Calculated speed plus the driver's adjustment, kept reachable
-            targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO, shotRpm + rpmOffset));
+            targetRpm = Math.max(0.0, Math.min(MAX_MOTOR_RPM * GEAR_RATIO, wantedRpm));   // kept reachable
         }
 
         double dt = Math.min(0.1, loopTimer.seconds());   // a long stall must not wind up the I part
@@ -281,7 +299,7 @@ public class Flywheel {
     /** Turn off and coast down right away (no update() call needed). */
     public void stop() {
         enabled = false;
-        update(0.0);
+        run(0.0);
     }
 
     /**

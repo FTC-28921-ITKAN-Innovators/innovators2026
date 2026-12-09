@@ -15,7 +15,8 @@ import com.pedropathing.math.Pose;
  * The HIVE frame sits in the middle of the field, holding a red HIVE (left) and a blue HIVE
  * (right). Each HIVE's beam runs along y, with a CELL at each end; one end is raised. Shots go
  * into the raised CELL's mouth, which sits MOUTH_OFFSET_IN from the HIVE's pivot toward that end.
- * Each time a HIVE tips, its raised end swaps (gamepad 2 Y in TeleOp).
+ * Each time a HIVE tips, its raised end swaps. TeleOp doesn't track that: it aims at the CELL in
+ * the robot's half of the field (BaseTeleOp.aimEndFor).
  *
  * TODO: check the HIVE centres on the real field: drive the turret pivot right under each HIVE's
  *       pivot and copy the X/Y from telemetry.
@@ -44,12 +45,12 @@ public final class FieldConstants {
      * Raised end at the START of a match. The manual says the CELL that points at a FLOWER starts
      * tilted DOWN. For blue that should be the bottom CELL (it points at the blue end wall FLOWER),
      * so the top is raised; for red the other way round. TODO: check on the real field.
-     * The TeleOp button changes the current values below, not these.
+     * The autos use these to plan; TeleOp doesn't (it aims at the CELL in the robot's half).
      */
     public static End BLUE_RAISED_AT_START = End.HIGH_Y;
     public static End RED_RAISED_AT_START = End.LOW_Y;
 
-    /** Raised end right now. Kept from auto into TeleOp (same app run). */
+    /** Raised end right now, as the auto plans it. TeleOp doesn't use it. */
     private static End blueRaised = BLUE_RAISED_AT_START;
     private static End redRaised = RED_RAISED_AT_START;
 
@@ -75,27 +76,10 @@ public final class FieldConstants {
         return alliance == Alliance.BLUE ? blueRaised : redRaised;
     }
 
-    /** The HIVE tipped: its other end is raised now. */
-    public static void flipRaisedEnd(Alliance alliance) {
-        if (alliance == Alliance.BLUE) blueRaised = other(blueRaised);
-        else redRaised = other(redRaised);
-    }
-
     /** Back to the start-of-match raised ends (call at the start of an autonomous). */
     public static void resetRaisedEnds() {
         blueRaised = BLUE_RAISED_AT_START;
         redRaised = RED_RAISED_AT_START;
-    }
-
-    /** Set the raised end directly (the autos leave it at the end they last shot at). */
-    public static void setRaisedEnd(Alliance alliance, End end) {
-        if (alliance == Alliance.BLUE) blueRaised = end;
-        else redRaised = end;
-    }
-
-    /** The shot calculator's target: the middle of this alliance's raised CELL's mouth, seen from above. */
-    public static Pose goalFor(Alliance alliance) {
-        return mouthFor(alliance, raisedEnd(alliance));
     }
 
     /** Middle of the mouth of this alliance's CELL at that end, as if it were raised, seen from above. */
@@ -117,9 +101,5 @@ public final class FieldConstants {
     /** Field-centric "forward" for this alliance, radians. */
     public static double forwardFor(Alliance alliance) {
         return Math.toRadians(alliance == Alliance.BLUE ? BLUE_FORWARD_DEG : RED_FORWARD_DEG);
-    }
-
-    private static End other(End end) {
-        return end == End.HIGH_Y ? End.LOW_Y : End.HIGH_Y;
     }
 }

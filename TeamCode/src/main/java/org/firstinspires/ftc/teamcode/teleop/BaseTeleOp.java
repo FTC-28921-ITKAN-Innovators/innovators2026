@@ -32,19 +32,19 @@ import java.util.List;
  *   Right stick X       turn
  *   Left trigger        intake (hold)
  *   Left bumper         outtake (hold)
- *   Right bumper        precision driving (hold to slow down)
+ *   Right bumper        flower mech: switch position
  *   Right trigger       SHOOT (hold): spins up the flywheel, opens the blocker and
  *                       feeds only when the shot can go in: the flywheel's actual speed is
  *                       inside the band that scores from here, and the turret is on target.
  *                       If the speed leaves that band (too slow after a shot, or too fast),
  *                       or the shot isn't possible (too close to the HIVE, too far, moving
  *                       in a way that can't score), feeding stops and the blocker closes.
- *   A                   flywheel on/off
+ *   A                   flywheel on/off (it starts on and idles at Flywheel.IDLE_RPM, 2500)
  *   D-pad up / down     flywheel speed +/- 100 RPM (on top of the distance-based speed)
  *   B                   reset the flywheel speed adjustment to 0
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
  *   Y                   clear a turret fault
- *   Left stick button   flower mech: switch position
+ *   Left stick button   precision driving (hold to slow down)
  *   Right stick button  HOLD 1 s: re-zero turret (turret must be pointing forward)
  *   X                   auto-hold on/off
  *   Options (Start)     reset the heading: point the robot's FRONT straight down the field
@@ -55,9 +55,10 @@ import java.util.List;
  *
  * Gamepad 2 (operator)
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
- *   Y                   our HIVE tipped: aim at its other end (the raised CELL swapped ends)
  *
- * The turret always tracks this OpMode's alliance goal, from anywhere on the field.
+ * The turret always tracks this OpMode's alliance goal, from anywhere on the field: the CELL at
+ * the end of our HIVE in the half of the field the robot is in: audience half -> audience-side CELL,
+ * scoring table half -> scoring-table-side CELL. No button needed when the HIVE tips.
  * The controller rumbles when the flywheel gets inside the band that scores.
  *
  * NO-TURRET versions (fixedShooter() = true, for when the turret encoder isn't fitted):
@@ -74,7 +75,7 @@ import java.util.List;
  */
 public abstract class BaseTeleOp extends OpMode {
 
-    private static final double PRECISION_SCALE = 0.35;   // drive speed while right bumper is held
+    private static final double PRECISION_SCALE = 0.35;   // drive speed while the left stick button is held
     private static final double TURN_SCALE = 0.75;
     private static final double STICK_DEADZONE = 0.05;
     private static final double TRIGGER_PRESSED = 0.5;
@@ -111,6 +112,13 @@ public abstract class BaseTeleOp extends OpMode {
 
     private boolean wasShooting = false;
     private boolean wasFlywheelFault = false;
+
+    /**
+     * The robot only switches which CELL it aims at once it is this far past the middle of our
+     * HIVE, so the turret doesn't flick back and forth while driving along the middle.
+     */
+    public static double SIDE_SWITCH_IN = 3.0;
+    private FieldConstants.End aimEnd = null;   // the CELL being aimed at; set from the first pose
     private final ElapsedTime sinceShootReleased = new ElapsedTime();
     private boolean wasHeld = false;
     private boolean feeding = false;
@@ -196,6 +204,7 @@ public abstract class BaseTeleOp extends OpMode {
         // Servos get their first position here, not during INIT
         blocker.start();
         flower.start();
+        flywheel.setEnabled(true);   // idles at Flywheel.IDLE_RPM from the start; A turns it off
 
         // Pose from autonomous if one just ran, otherwise the alliance's start spot
         Pose allianceStart = FieldConstants.startFor(OpModeStorage.alliance);
@@ -213,9 +222,10 @@ public abstract class BaseTeleOp extends OpMode {
 
         handleButtons();
 
-        // Always our own alliance's goal, wherever the robot is on the field. The shot
-        // calculator gives the flywheel speed and where to aim (leading the goal when moving).
-        Pose goal = FieldConstants.goalFor(OpModeStorage.alliance);
+        // Always our own alliance's goal, wherever the robot is on the field: the CELL on the
+        // side of our HIVE the robot is on. The shot calculator gives the flywheel speed and
+        // where to aim (leading the goal when moving).
+        Pose goal = FieldConstants.mouthFor(OpModeStorage.alliance, aimEndFor(follower.pose()));
         Pose pose;
         ShotCalculator.Solution shot;
         if (fixedShooter()) {
@@ -259,12 +269,6 @@ public abstract class BaseTeleOp extends OpMode {
             gamepad1.rumble(RUMBLE_MS);
         }
 
-        // Our HIVE tipped: aim at its other end now
-        if (gamepad2.yWasPressed()) {
-            FieldConstants.flipRaisedEnd(OpModeStorage.alliance);
-            gamepad2.rumble(RUMBLE_MS);
-        }
-
         // Flywheel
         if (gamepad1.aWasPressed()) flywheel.toggle();
         if (gamepad1.dpadUpWasPressed()) flywheel.increaseRpm();
@@ -272,7 +276,7 @@ public abstract class BaseTeleOp extends OpMode {
         if (gamepad1.bWasPressed()) flywheel.resetRpmOffset();
 
         // Flower mech
-        if (gamepad1.leftStickButtonWasPressed()) flower.toggle();
+        if (gamepad1.rightBumperWasPressed()) flower.toggle();
 
         if (fixedShooter()) {
             // No turret: Y = auto-aim on/off, D-pad and operator bumpers trim the robot's aim
@@ -321,7 +325,7 @@ public abstract class BaseTeleOp extends OpMode {
 
     /** @param aimTurn turn power from auto-aim (replaces the right stick), or NaN for none */
     private void drive(double aimTurn) {
-        double scale = gamepad1.right_bumper ? PRECISION_SCALE : 1.0;
+        double scale = gamepad1.left_stick_button ? PRECISION_SCALE : 1.0;
         boolean aiming = !Double.isNaN(aimTurn);
 
         // Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated.
@@ -341,6 +345,15 @@ public abstract class BaseTeleOp extends OpMode {
         }
     }
 
+    /** The end of our HIVE on the side the robot is on (along the HIVE's beam: field y). */
+    private FieldConstants.End aimEndFor(Pose robot) {
+        double fromMiddle = robot.y() - FieldConstants.hiveFor(OpModeStorage.alliance).y();
+        if (aimEnd == null) aimEnd = fromMiddle >= 0 ? FieldConstants.End.HIGH_Y : FieldConstants.End.LOW_Y;
+        else if (fromMiddle > SIDE_SWITCH_IN) aimEnd = FieldConstants.End.HIGH_Y;
+        else if (fromMiddle < -SIDE_SWITCH_IN) aimEnd = FieldConstants.End.LOW_Y;
+        return aimEnd;
+    }
+
     private void runShooterAndIntake(ShotCalculator.Solution shot) {
         boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
         // A fresh press of shoot also retries after an encoder fault, so the driver doesn't
@@ -348,7 +361,10 @@ public abstract class BaseTeleOp extends OpMode {
         if (shooting && !wasShooting) flywheel.clearFault();
         if (shooting) flywheel.setEnabled(true);
 
-        flywheel.update(simpleShoot() ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
+        // Shooting (and until the blocker has closed behind the last ball): the shot's speed.
+        // Otherwise idle, so the next shot only has a little way to go
+        if (shooting || blocker.isOpen()) flywheel.update(simpleShoot() ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
+        else flywheel.idle();
         // Tell the driver straight away when the flywheel shuts itself off
         if (flywheel.encoderFault() && !wasFlywheelFault) gamepad1.rumbleBlips(3);
         wasFlywheelFault = flywheel.encoderFault();
@@ -404,10 +420,11 @@ public abstract class BaseTeleOp extends OpMode {
         return fixedShooter() ? HeadingAim.onTarget(aimErrorDeg) : turret.onTarget();
     }
 
-    /** Rumble once each time the flywheel gets inside the band that scores. */
+    /** Rumble once each time the flywheel gets inside the band that scores while shoot is held. */
     private void rumbleWhenReady(ShotCalculator.Solution shot) {
-        boolean atSpeed = simpleShoot() ? flywheel.atSpeed()
-                : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm);
+        boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;   // not while just idling
+        boolean atSpeed = shooting && (simpleShoot() ? flywheel.atSpeed()
+                : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm));
         if (atSpeed && !wasAtSpeed && sinceAtSpeedRumble.seconds() > AT_SPEED_RUMBLE_COOLDOWN_SEC) {
             gamepad1.rumble(AT_SPEED_RUMBLE_MS);
             sinceAtSpeedRumble.reset();
@@ -427,10 +444,11 @@ public abstract class BaseTeleOp extends OpMode {
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addLine();
-        telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM  power %.0f%%%s",
-                flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
-                flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
-                (simpleShoot() ? flywheel.atSpeed()
+        boolean shootHeld = gamepad1.right_trigger > TRIGGER_PRESSED;
+        telemetry.addData("Flywheel", "%s%s  adjust %+.0f  target %.0f / actual %.0f RPM  power %.0f%%%s",
+                flywheel.enabled() ? "ON" : "off", flywheel.enabled() && !shootHeld ? " (idle)" : "",
+                flywheel.rpmOffset(), flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
+                shootHeld && (simpleShoot() ? flywheel.atSpeed()
                         : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm))
                         ? "  AT SPEED" : "");
         if (simpleShoot()) telemetry.addLine("SIMPLE SHOOT: no auto-aim, fixed speed. Aim by driving.");
@@ -445,16 +463,15 @@ public abstract class BaseTeleOp extends OpMode {
                     turret.onTarget() ? "  ON TARGET"
                             : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
         }
-        telemetry.addData("Aiming at", "%s HIVE, %s cell raised (gamepad 2 Y swaps)",
+        telemetry.addData("Aiming at", "%s HIVE, %s cell (the half the robot is in)",
                 OpModeStorage.alliance,
-                FieldConstants.raisedEnd(OpModeStorage.alliance) == FieldConstants.End.HIGH_Y
-                        ? "TOP (rear wall)" : "BOTTOM (audience)");
+                aimEnd == FieldConstants.End.HIGH_Y ? "SCORING TABLE side" : "AUDIENCE side");
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
         telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");
         if (shot.valid) {
             telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",
-                    shot.distanceIn, flywheel.targetRpm(), shot.minRpm + flywheel.rpmOffset(),
+                    shot.distanceIn, shot.rpm + flywheel.rpmOffset(), shot.minRpm + flywheel.rpmOffset(),
                     shot.maxRpm + flywheel.rpmOffset(), shot.leadDeg, shot.robotSpeedInPerSec());
         } else {
             telemetry.addData("Shot", "NO SHOT: %s (%.0f in)", shot.problem, shot.distanceIn);
