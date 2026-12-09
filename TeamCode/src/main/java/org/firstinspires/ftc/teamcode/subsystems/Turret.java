@@ -106,7 +106,7 @@ public class Turret {
 
     public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
         for (int i = 0; i < servos.length; i++) {
-            servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));
+            servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // Servo Hub ports 1-4
             servos[i].setDirection(SERVO_DIRECTION);   // same for all four
         }
         // The encoder lives on a motor port; the "motor" there is just a name for it.

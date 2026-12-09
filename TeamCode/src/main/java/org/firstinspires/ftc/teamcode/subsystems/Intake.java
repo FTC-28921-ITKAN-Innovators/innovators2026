@@ -13,8 +13,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public class Intake {
 
     // TODO: if the motors fight each other or spin the wrong way, flip these
-    public static DcMotorSimple.Direction LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
-    public static DcMotorSimple.Direction RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction IN1_DIRECTION = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction IN2_DIRECTION = DcMotorSimple.Direction.REVERSE;
 
     public static double INTAKE_POWER = 1.0;
     public static double OUTTAKE_POWER = -0.8;
@@ -28,15 +28,15 @@ public class Intake {
     private double lastPower = Double.NaN;
 
     public Intake(HardwareMap hardwareMap) {
-        left = hardwareMap.get(DcMotorEx.class, "intakeLeft");
-        right = hardwareMap.get(DcMotorEx.class, "intakeRight");
+        left = hardwareMap.get(DcMotorEx.class, "in1");    // Expansion Hub motor port 3
+        right = hardwareMap.get(DcMotorEx.class, "in2");   // Expansion Hub motor port 1
 
         for (DcMotorEx m : new DcMotorEx[]{left, right}) {
             m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         }
-        left.setDirection(LEFT_DIRECTION);
-        right.setDirection(RIGHT_DIRECTION);
+        left.setDirection(IN1_DIRECTION);
+        right.setDirection(IN2_DIRECTION);
     }
 
     public void intake() { set(State.INTAKING); }

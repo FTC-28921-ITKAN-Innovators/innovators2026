@@ -15,7 +15,7 @@ public class Flower {
 
     public Flower(HardwareMap hardwareMap) {
         // No position is sent here: servos must not move during INIT.
-        servo = hardwareMap.get(Servo.class, "flower");
+        servo = hardwareMap.get(Servo.class, "flower");   // Servo Hub port 0
     }
 
     /** Call at Start: moves to position A. */

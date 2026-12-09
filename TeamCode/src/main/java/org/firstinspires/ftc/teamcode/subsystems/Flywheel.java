@@ -98,7 +98,7 @@ public class Flywheel {
     private final ElapsedTime loopTimer = new ElapsedTime();
 
     public Flywheel(HardwareMap hardwareMap) {
-        motor = hardwareMap.get(DcMotorEx.class, "flywheel");
+        motor = hardwareMap.get(DcMotorEx.class, "shooter1");   // Expansion Hub motor port 2
         battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
         motor.setDirection(DIRECTION);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT); // coast down, don't slam

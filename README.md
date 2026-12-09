@@ -267,18 +267,26 @@ Download them with the REV Hardware Client.
 
 ### Driver Station configuration names
 
-The robot configuration on the Driver Station must use these exact names:
+The code finds each part by its **name** in the robot configuration on the Driver Station, not by its port. Set up the configuration like this, with these exact names (capital letters matter):
 
-| Name | Type | Notes |
-| --- | --- | --- |
-| `frontLeft`, `backLeft`, `frontRight`, `backRight` | Motor | Drive. Right side is reversed in code |
-| `pinpoint` | goBILDA Pinpoint (I2C) | Odometry |
-| `intakeLeft`, `intakeRight` | Motor | Intake / transfer |
-| `flywheel` | Motor | Flywheel, its encoder cable must be plugged in |
-| `turret1`, `turret2`, `turret3`, `turret4` | Continuous Rotation Servo | Turret |
-| `turretEncoder` | Motor | Only the **encoder** cable goes here (the through bore encoder). Use encoder port 0 or 3 |
-| `blocker` | Servo | Shooter blocker |
-| `flower` | Servo | Flower mech |
+| Where | Port | Name | Type in the configuration | What it is |
+| --- | --- | --- | --- | --- |
+| Control Hub, motors | 0 | `bl` | Motor | Back left drive |
+| Control Hub, motors | 1 | `fl` | Motor | Front left drive |
+| Control Hub, motors | 2 | `br` | Motor | Back right drive |
+| Control Hub, motors | 3 | `fr` | Motor | Front right drive |
+| Expansion Hub, motors | 1 | `in2` | Motor | Intake motor 2 |
+| Expansion Hub, motors | 2 | `shooter1` | Motor | Flywheel. Its **encoder cable must be plugged into port 2 too**, or the flywheel faults |
+| Expansion Hub, motors | 3 | `in1` | Motor | Intake motor 1 |
+| Expansion Hub, motors | 0 | `turretEncoder` | Motor | Later, when the turret encoder is fitted: only the encoder cable goes here. Port 0 (or 3) counts fast enough for it, and 3 is taken |
+| Servo Hub | 0 | `flower` | Servo | Flower mech |
+| Servo Hub | 1, 2, 3, 4 | `turret1`, `turret2`, `turret3`, `turret4` | Continuous Rotation Servo | Turret servos (port 1 = `turret1`, and so on) |
+| Servo Hub | 5 | `blocker` | Servo | Shooter blocker |
+| an I2C port | any | `pinpoint` | goBILDA Pinpoint | Odometry |
+
+- The drive's right side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
+- If the two intake motors fight each other, flip `IN1_DIRECTION` or `IN2_DIRECTION` in `subsystems/Intake.java`.
+- The no-turret TeleOps don't need `turretEncoder` in the configuration. The turret TeleOps do.
 
 ---
 

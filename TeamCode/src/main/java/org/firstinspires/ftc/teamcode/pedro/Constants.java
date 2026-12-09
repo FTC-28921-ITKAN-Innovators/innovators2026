@@ -34,10 +34,11 @@ public class Constants {
             c -> {
                 // SWYFT Drive V2 (110 mm mecanum). Names and directions follow SWYFT's
                 // example code (right side reversed). Confirm with the Mecanum AutoTune.
-                c.frontLeftName.set("frontLeft");
-                c.backLeftName.set("backLeft");
-                c.frontRightName.set("frontRight");
-                c.backRightName.set("backRight");
+                // Control Hub motor ports: 0 bl, 1 fl, 2 br, 3 fr
+                c.frontLeftName.set("fl");
+                c.backLeftName.set("bl");
+                c.frontRightName.set("fr");
+                c.backRightName.set("br");
                 c.frontLeftDirection.set(DcMotorSimple.Direction.FORWARD);
                 c.backLeftDirection.set(DcMotorSimple.Direction.FORWARD);
                 c.frontRightDirection.set(DcMotorSimple.Direction.REVERSE);

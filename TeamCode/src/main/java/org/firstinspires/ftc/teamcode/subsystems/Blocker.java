@@ -22,7 +22,7 @@ public class Blocker {
 
     public Blocker(HardwareMap hardwareMap) {
         // No position is sent here: servos must not move during INIT.
-        servo = hardwareMap.get(Servo.class, "blocker");
+        servo = hardwareMap.get(Servo.class, "blocker");   // Servo Hub port 5
     }
 
     /** Call at Start: sends the closed position for the first time. */
