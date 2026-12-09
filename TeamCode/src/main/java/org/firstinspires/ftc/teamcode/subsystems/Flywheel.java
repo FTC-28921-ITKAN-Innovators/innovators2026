@@ -71,6 +71,13 @@ public class Flywheel {
      */
     public static double WINDOW_MARGIN_RPM = 20.0;
 
+    /**
+     * Fixed flywheel speed used while BaseTeleOp.SIMPLE_SHOOT is on (no distance table, no aiming).
+     * About the middle of the shot table's range (2577 rpm at 31 in, 3470 rpm at 110 in).
+     * The D-pad up / down adjustment is still added on top.
+     */
+    public static double SIMPLE_SHOOT_RPM = 3000.0;
+
     /** RPM added or removed by each D-pad up / down press, on top of the calculated speed. */
     public static double RPM_STEP = 100.0;
     /** The driver's adjustment can't go further than this either way. */

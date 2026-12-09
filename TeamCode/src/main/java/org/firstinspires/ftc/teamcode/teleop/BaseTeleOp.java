@@ -88,6 +88,14 @@ public abstract class BaseTeleOp extends OpMode {
     /** Hold the right stick button this long to re-zero the turret (prevents accidental clicks). */
     private static final double REZERO_HOLD_SEC = 1.0;
 
+    /**
+     * true = no auto-aim and no shot table: hold the right trigger and the flywheel ramps to
+     * Flywheel.SIMPLE_SHOOT_RPM, then it feeds whenever the wheel is at that speed. The turret
+     * is left still (or, in the no-turret versions, the robot is not turned to aim), and the
+     * driver aims by driving. false = the full auto-aim shooting.
+     */
+    private static final boolean SIMPLE_SHOOT = true;
+
     // Turn on once Foresight is tuned, otherwise holding can jitter
     private static final boolean START_AUTO_HOLD = false;
 
@@ -214,7 +222,7 @@ public abstract class BaseTeleOp extends OpMode {
             shot = shotCalculator.solve(pose, goal);
             aimErrorDeg = HeadingAim.errorDeg(pose, shot.aimPoint, aimTrimDeg);
             boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
-            aimingNow = shooting && autoAim && !Double.isNaN(aimErrorDeg);
+            aimingNow = !SIMPLE_SHOOT && shooting && autoAim && !Double.isNaN(aimErrorDeg);
             drive(aimingNow
                     ? HeadingAim.turnPower(aimErrorDeg, Math.toDegrees(follower.velocity().omega),
                             shot.aimRateDegPerSec)
@@ -227,7 +235,8 @@ public abstract class BaseTeleOp extends OpMode {
             follower.update();
             pose = follower.pose();
             shot = shotCalculator.solve(pose, goal);
-            turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
+            if (SIMPLE_SHOOT) turret.stop();   // no auto-aim: the turret stays where it is
+            else turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         }
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
@@ -306,7 +315,8 @@ public abstract class BaseTeleOp extends OpMode {
         double scale = gamepad1.right_bumper ? PRECISION_SCALE : 1.0;
         boolean aiming = !Double.isNaN(aimTurn);
 
-        // Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated
+        // Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated.
+        // (Tested on the robot with all four drive motors reversed in pedro/Constants.java.)
         double forward = deadzone(-gamepad1.left_stick_y) * scale;
         double strafe = deadzone(-gamepad1.left_stick_x) * scale;
         double turn = aiming ? aimTurn : deadzone(-gamepad1.right_stick_x) * scale * TURN_SCALE;
@@ -329,7 +339,7 @@ public abstract class BaseTeleOp extends OpMode {
         if (shooting && !wasShooting) flywheel.clearFault();
         if (shooting) flywheel.setEnabled(true);
 
-        flywheel.update(shot.rpm);
+        flywheel.update(SIMPLE_SHOOT ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
         // Tell the driver straight away when the flywheel shuts itself off
         if (flywheel.encoderFault() && !wasFlywheelFault) gamepad1.rumbleBlips(3);
         wasFlywheelFault = flywheel.encoderFault();
@@ -339,8 +349,16 @@ public abstract class BaseTeleOp extends OpMode {
         boolean ready = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) && aimed();
         // Hold fire: no possible shot, or the wheel left the scoring band
         boolean hold = !shot.valid || flywheel.outsideWindow(shot.minRpm, shot.maxRpm);
+        if (SIMPLE_SHOOT) {
+            // Only the wheel speed matters: start feeding once it is at the fixed speed, keep
+            // going until it drops twice that far away (a ball slows it for a moment)
+            ready = flywheel.atSpeed();
+            hold = !flywheel.enabled() || flywheel.encoderFault()
+                    || Math.abs(flywheel.currentRpm() - flywheel.targetRpm())
+                            > 2 * Flywheel.READY_TOLERANCE_RPM;
+        }
         // Start feeding once ready; keep feeding until the speed actually leaves the band
-        feeding = shooting && (ready || (feeding && !hold && aimed()));
+        feeding = shooting && (ready || (feeding && !hold && (SIMPLE_SHOOT || aimed())));
 
         if (!shooting && wasShooting) sinceShootReleased.reset();
         wasShooting = shooting;
@@ -379,7 +397,8 @@ public abstract class BaseTeleOp extends OpMode {
 
     /** Rumble once each time the flywheel gets inside the band that scores. */
     private void rumbleWhenReady(ShotCalculator.Solution shot) {
-        boolean atSpeed = shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm);
+        boolean atSpeed = SIMPLE_SHOOT ? flywheel.atSpeed()
+                : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm);
         if (atSpeed && !wasAtSpeed && sinceAtSpeedRumble.seconds() > AT_SPEED_RUMBLE_COOLDOWN_SEC) {
             gamepad1.rumble(AT_SPEED_RUMBLE_MS);
             sinceAtSpeedRumble.reset();
@@ -402,7 +421,10 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Flywheel", "%s  adjust %+.0f  target %.0f / actual %.0f RPM  power %.0f%%%s",
                 flywheel.enabled() ? "ON" : "off", flywheel.rpmOffset(),
                 flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
-                shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "");
+                (SIMPLE_SHOOT ? flywheel.atSpeed()
+                        : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm))
+                        ? "  AT SPEED" : "");
+        if (SIMPLE_SHOOT) telemetry.addLine("SIMPLE SHOOT: no auto-aim, fixed speed. Aim by driving.");
         if (fixedShooter()) {
             telemetry.addData("Aim", "NO TURRET  auto-aim %s%s  off by %.1f°  trim %+.1f°%s",
                     autoAim ? "ON" : "off", aimingNow ? " (turning)" : "", aimErrorDeg, aimTrimDeg,
