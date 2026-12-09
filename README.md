@@ -2,7 +2,7 @@
 
 Robot code for **FTC Team 28921, ITKAN Innovators**, for the 2026-2027 season.
 
-The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and two qualification autonomous routines (Blue Quali and Red Quali).
+The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and four LM2 autonomous routines: Blue LM2 and Red LM2, each also in a no-turret version.
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 
@@ -18,7 +18,7 @@ In order. Each step links to the details.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Set the servo positions** for the blocker and the flower.
-9. **Test the autonomous** (Blue Quali, Red Quali) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
+9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
 
@@ -231,10 +231,10 @@ This follows FRC 4414 HighTide's TideShot: physics worked out offline, 1 ms step
 
 ## Autonomous
 
-There are four in the Autonomous list on the Driver Station. They follow the paths drawn in the Pedro visualizer, saved in the repo as `paths/blue_quali.pp` and `paths/red_quali.pp`. The Red paths are the Blue ones turned half a turn around the middle of the field.
+There are four in the Autonomous list on the Driver Station. They follow the paths drawn in the Pedro visualizer, saved in the repo as `paths/blue_lm2_turret.pp` and `paths/red_lm2_turret.pp`. These paths were drawn for the turret robot; the no-turret autos use them too until they get their own. The Red paths are the Blue ones turned half a turn around the middle of the field.
 
-- **Blue Quali** and **Red Quali:** the **turret tracks the HIVE** the whole time, also while driving, just like TeleOp. It's already aimed when the robot gets to a shooting spot.
-- **Blue Quali (no turret)** and **Red Quali (no turret):** for when the turret encoder isn't fitted. The turret servos hold the turret still, and at each shooting spot the **robot turns on the spot** until the shooter (out the back) faces the HIVE, like holding shoot in the no-turret TeleOps.
+- **Blue LM2** and **Red LM2:** the **turret tracks the HIVE** the whole time, also while driving, just like TeleOp. It's already aimed when the robot gets to a shooting spot.
+- **Blue LM2 (no turret)** and **Red LM2 (no turret):** for when the turret encoder isn't fitted. The turret servos hold the turret still, and at each shooting spot the **robot turns on the spot** until the shooter (out the back) faces the HIVE, like holding shoot in the no-turret TeleOps.
 
 **Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. Point the turret straight **forward** for the turret versions (INIT zeroes it there, and TeleOp keeps that zero), or straight **out the back** for the no-turret versions.
 
@@ -258,11 +258,11 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 - **If something goes wrong it moves on:** a shot gives up after `SHOOT_TIMEOUT_SEC` (3 s), for example when the flywheel never gets to speed, and a path gives up after `PATH_TIMEOUT_SEC` (6 s), for example when the robot is stuck.
 - **TeleOp starts where auto ended.** The pose is saved every loop, so this works even if auto is stopped early.
 - **Flower mech:** "down" is the flower's position B (`POSITION_B` in `subsystems/Flower.java`), and "up" is position A, where it starts. If that's the wrong way round, swap `FLOWER_DOWN` and `FLOWER_UP` in steps 3 and 4.
-- **The settings** (`FEED_SEC`, `SHOOT_TIMEOUT_SEC`, `PATH_TIMEOUT_SEC`, `BLOCKER_CLOSE_DELAY_SEC`) and what each step does are in `auto/QualiAuto.java`. The paths are in `auto/BlueQualiAuto.java` and `auto/RedQualiAuto.java`.
+- **The settings** (`FEED_SEC`, `SHOOT_TIMEOUT_SEC`, `PATH_TIMEOUT_SEC`, `BLOCKER_CLOSE_DELAY_SEC`) and what each step does are in `auto/Lm2Auto.java`. The paths are in `auto/BlueLm2Auto.java` and `auto/RedLm2Auto.java`.
 
 **The paths only drive accurately once the Pedro tuners have run** (see [Tuning checklist](#tuning-checklist)). The Foresight numbers in `pedro/Constants.java` are still Pedro's examples. Test it slowly first, on half a field, with someone ready to stop it.
 
-**To change a path:** edit it in the visualizer, save the `.pp` file over the one in `paths/`, and copy the new numbers into `BlueQualiAuto.java` or `RedQualiAuto.java` (or ask for those files to be made again from the `.pp` file). Each step in the Java file is one line from the visualizer, in the same order.
+**To change a path:** edit it in the visualizer, save the `.pp` file over the one in `paths/`, and copy the new numbers into `BlueLm2Auto.java` or `RedLm2Auto.java` (or ask for those files to be made again from the `.pp` file). Each step in the Java file is one line from the visualizer, in the same order.
 
 ---
 

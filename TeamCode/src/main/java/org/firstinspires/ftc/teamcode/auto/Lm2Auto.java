@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Shared qualification autonomous. BlueQualiAuto and RedQualiAuto only give the start pose and
+ * Shared LM2 autonomous. BlueLm2Auto and RedLm2Auto only give the start pose and
  * the steps (the paths drawn in the Pedro visualizer, files in the repo's paths/ folder).
  *
  * Each step drives one path. While it drives, the step's actions run (intake on, flower mech
@@ -46,7 +46,7 @@ import java.util.Set;
  * below the HIVE's pivot, only the bottom CELL can be scored). The auto plan only shoots from a
  * side when that side's CELL is raised. TeleOp picks its own CELL: the one in the robot's half.
  */
-public abstract class QualiAuto extends OpMode {
+public abstract class Lm2Auto extends OpMode {
 
     /** How long to feed balls into the flywheel at each shooting spot, seconds. */
     public static double FEED_SEC = 1.5;
@@ -158,7 +158,7 @@ public abstract class QualiAuto extends OpMode {
         FieldConstants.resetRaisedEnds();   // a new match: HIVEs start the way the manual says
         OpModeStorage.lastPose = null;      // an old pose must not leak into TeleOp
 
-        telemetry.addData("Auto", "%s quali, %d steps, %s", alliance(), steps.size(),
+        telemetry.addData("Auto", "%s LM2, %d steps, %s", alliance(), steps.size(),
                 fixedShooter() ? "NO TURRET (robot turns to aim)" : "turret tracks the HIVE");
         telemetry.addData("Start here", "x %.1f  y %.1f  heading %.0f°",
                 startPose().x(), startPose().y(), Math.toDegrees(startPose().heading()));

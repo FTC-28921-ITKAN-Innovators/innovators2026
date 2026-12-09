@@ -13,15 +13,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Red qualification autonomous. Paths from paths/red_quali.pp (Pedro visualizer),
+ * Red LM2 autonomous. Paths from paths/red_lm2_turret.pp (Pedro visualizer),
  * coordinates in inches and headings in degrees, exactly as drawn there. What each step
- * does is in QualiAuto.
+ * does is in Lm2Auto.
  *
  * To change a path: edit it in the visualizer, save the .pp file into paths/, and copy the
  * new numbers here (or ask for this file to be regenerated from it).
  */
-@Autonomous(name = "Red Quali", group = "Red")
-public class RedQualiAuto extends QualiAuto {
+@Autonomous(name = "Red LM2", group = "Red")
+public class RedLm2Auto extends Lm2Auto {
 
     static final Pose START = new Pose(61.5, 9, Math.toRadians(180));
     static final Pose P1 = new Pose(8, 9);
