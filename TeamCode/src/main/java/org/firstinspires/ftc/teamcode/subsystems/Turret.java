@@ -16,9 +16,10 @@ import com.qualcomm.robotcore.util.Range;
  * read in quadrature through a motor encoder port.
  *
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
- * matching Pedro's heading convention. The turret's STRAIGHT (centred) position points
+ * matching Pedro's heading convention. The turret's STRAIGHT position (where it starts in auto) points
  * STRAIGHT_DEG from the robot's front: out the right side. The encoder is zeroed there, and the
- * 360 degrees of travel (MIN_ANGLE to MAX_ANGLE) are measured from there.
+ * 360 degrees of travel (MIN_ANGLE to MAX_ANGLE: 90 clockwise, 270 counterclockwise) are measured
+ * from there.
  *
  * Safety: if the turret pushes hard without moving (dead encoder, hard stop) or ends up
  * well past its limits (encoder sign wrong), it FAULTS and stops. Press Y to clear.
@@ -49,17 +50,25 @@ public class Turret {
     public static DcMotorSimple.Direction SERVO_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
     /**
-     * Where the turret points when it's straight (centred), degrees from the robot's front,
+     * Where the turret points when it's straight (its zero, where it starts in auto), degrees from the robot's front,
      * counterclockwise positive. -90 = out the right side. Both autos start with the robot sideways
      * along the wall and the turret straight, so it faces the HIVE (88 to 90 degrees to the right
      * there). The no-turret versions hold the turret here too (HeadingAim.SHOOTER_FACING_DEG).
      */
     public static double STRAIGHT_DEG = -90.0;
 
-    // ---- Limits: one full turn (360 degrees) of travel, measured from STRAIGHT. When the goal
-    // crosses a limit the turret wraps straight back around the other way to keep tracking it. ----
-    public static double MIN_ANGLE = -180.0;
-    public static double MAX_ANGLE = 180.0;
+    // ---- Limits: one full turn (360 degrees) of travel, measured from STRAIGHT: 90 degrees
+    // clockwise (negative) and 270 counterclockwise (positive). From the robot's front that's -180 to
+    // +180, so the wrap point is straight out the back. When the goal crosses it the turret wraps
+    // back around the other way to keep tracking it. ----
+    public static double MIN_ANGLE = -90.0;
+    public static double MAX_ANGLE = 270.0;
+    /**
+     * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
+     * this far past it, then swings round. Stops it swinging a full turn back and forth when the
+     * goal sits right behind the robot.
+     */
+    public static double WRAP_HYSTERESIS_DEG = 10.0;
 
     /** Turret pivot position relative to robot center, inches (forward, left). Robot v9-solar: 47.9 mm forward, 0 left. */
     public static double PIVOT_FORWARD_IN = 47.9 / 25.4;
@@ -129,7 +138,7 @@ public class Turret {
         loopTimer.reset();
     }
 
-    /** Call only with the turret straight (centred: out the right side, STRAIGHT_DEG). Also clears a fault. */
+    /** Call only with the turret straight (out the right side, STRAIGHT_DEG). Also clears a fault. */
     public void zero() {
         encoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -293,13 +302,25 @@ public class Turret {
      * back around. Sets {@link #reachable}.
      */
     private double chooseAimAngle(double desired, double current) {
-        double best = aimWithinLimits(desired, current, minAngle(), maxAngle());
-        if (Double.isNaN(best)) {
-            // Range smaller than a full turn and the goal is in the gap: wait at the near limit
-            reachable = false;
-            return current >= STRAIGHT_DEG ? maxAngle() : minAngle();
+        double target = aimTarget(desired, current, minAngle(), maxAngle(), WRAP_HYSTERESIS_DEG);
+        reachable = Math.abs(Math.toDegrees(Angle.normalizeSigned(Math.toRadians(target - desired)))) < 1e-6;
+        return target;
+    }
+
+    /**
+     * Where to send the turret: the turn of the desired direction inside [lo, hi] nearest the
+     * current angle. If getting there means swinging the long way round (the goal crossed the wrap
+     * point), it holds at the limit it's near until the goal is hysteresisDeg past it. If no turn
+     * fits (range under a full turn), it waits at the near limit. No hardware: checked on a laptop.
+     */
+    public static double aimTarget(double desired, double current, double lo, double hi, double hysteresisDeg) {
+        double nearLimit = current >= (lo + hi) / 2 ? hi : lo;
+        double best = aimWithinLimits(desired, current, lo, hi);
+        if (Double.isNaN(best)) return nearLimit;
+        if (Math.abs(best - current) > 180.0) {
+            double pastLimit = Math.abs(Math.toDegrees(Angle.normalizeSigned(Math.toRadians(desired - nearLimit))));
+            if (pastLimit < hysteresisDeg) return nearLimit;
         }
-        reachable = true;
         return best;
     }
 

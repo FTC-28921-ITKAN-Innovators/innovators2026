@@ -43,7 +43,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 ### Before pressing start (INIT)
 
 1. **Pick the right alliance's TeleOp.** The turret aims at that alliance's HIVE: the CELL on the robot's half of the field.
-2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be **straight** (centred) at that moment. Straight points out the robot's **right side** (`Turret.STRAIGHT_DEG` = −90°): that's how both autos start, robot sideways along the wall, turret facing the HIVE.
+2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be **straight** at that moment. Straight points out the robot's **right side** (`Turret.STRAIGHT_DEG` = −90°): that's how both autos start, robot sideways along the wall, turret facing the HIVE.
 3. **Robot position:**
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
    - Otherwise it assumes the robot is on the alliance start spot, the same spot the autos start from: **blue** x 80, y 132.5, front facing the red side (0°); **red** x 61.5, y 9, front facing the blue side (180°). Put it there.
@@ -132,7 +132,7 @@ For driving and shooting before the turret encoder is on the robot. There are fo
   - **drive feedforward** (`DRIVE_FF`): when the robot drives past the HIVE, the direction to the goal swings (about 86°/s at 60 in/s sideways, 40 in away). The turret turns with it straight away. `ShotCalculator` works out this rate from the measured robot speed, and it includes the shoot-on-the-move lead changing as the robot goes past (the lead itself changes as the robot goes past).
 - There is no I part on purpose: KS handles friction, and an I part would build up during the wrap-arounds.
 - **Why the drive feedforward matters:** in a desktop simulation, driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
-- It has 360° of travel, ±180° from straight. Straight is out the right side, so that's −270° to +90° from the robot's front, and the limit is out the robot's left side. When the goal passes the limit, the turret wraps back around the other way.
+- It has 360° of travel, measured from straight (out the right side, where it starts in auto): **90° clockwise and 270° counterclockwise** (`MIN_ANGLE` −90, `MAX_ANGLE` 270). From the robot's front that's −180° to +180°, so the wrap point is straight out the back. When the goal passes it by 10° (`WRAP_HYSTERESIS_DEG`), the turret wraps back around the other way (a full turn takes at least 0.75 s); until then it waits at the limit and doesn't shoot, so it can't swing back and forth when the goal is right behind the robot. In both autos that happens twice, never while shooting: driving into the LOADING ZONE, and on the way to park.
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
   - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret straight (out the right side) and hold the right stick button for 1 s.
@@ -476,7 +476,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] Foresight tuner (path following, used by auto-hold).
 
 **3. Turret** (`subsystems/Turret.java`)
-- [ ] Turn it by hand to check the wiring has slack for a full ±180°.
+- [ ] Turn it by hand to check the wiring has slack from straight to 90° clockwise and to 270° counterclockwise.
 - [ ] `STALL_DEADBAND`: the smallest power that just starts the turret moving.
 - [ ] `KS`: the smallest power that gets the turret moving (a bit under `STALL_DEADBAND`).
 - [ ] `KP`, `KD`: with the robot still, nudge the aim with the D-pad. The turret should get there quickly and stop without swinging past. Raise `KP` if it is slow, raise `KD` if it overshoots.
