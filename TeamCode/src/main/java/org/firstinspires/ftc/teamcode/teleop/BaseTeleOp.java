@@ -45,7 +45,7 @@ import java.util.List;
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
  *   Y                   clear a turret fault
  *   Left stick button   precision driving (hold to slow down)
- *   Right stick button  HOLD 1 s: re-zero turret (turret must be pointing forward)
+ *   Right stick button  HOLD 1 s: re-zero turret (turret must be straight, out the right side)
  *   X                   auto-hold on/off
  *   Options (Start)     reset the heading: point the robot's FRONT straight down the field
  *                       (away from your drivers), then press. The robot now knows which way
@@ -56,13 +56,13 @@ import java.util.List;
  * Gamepad 2 (operator)
  *   Left / right bumper turret aim 1 degree left / right (fine steps)
  *
- * The turret always tracks this OpMode's alliance goal, from anywhere on the field: the CELL at
+ *   The turret always tracks this OpMode's alliance goal, from anywhere on the field: the CELL at
  * the end of our HIVE in the half of the field the robot is in: audience half -> audience-side CELL,
  * scoring table half -> scoring-table-side CELL. No button needed when the HIVE tips.
  * The controller rumbles when the flywheel gets inside the band that scores.
  *
  * NO-TURRET versions (fixedShooter() = true, for when the turret encoder isn't fitted):
- * the turret servos only hold the turret still, pointing out the back (HeadingAim.SHOOTER_FACING_DEG),
+ * the turret servos only hold the turret still, straight out the right side (HeadingAim.SHOOTER_FACING_DEG),
  * and the whole robot turns to aim instead. Buttons that change:
  *   Right trigger       SHOOT (hold): also turns the robot so the shooter faces the goal
  *                       (the right stick's turning is ignored meanwhile); feeds only when
@@ -140,7 +140,7 @@ public abstract class BaseTeleOp extends OpMode {
     protected abstract FieldConstants.Alliance alliance();
 
     /**
-     * true = no turret: the servos hold the turret still (pointing out the back) and the robot
+     * true = no turret: the servos hold the turret still (straight, out the right side) and the robot
      * turns to aim. For driving without the turret encoder. The turret TeleOps leave this false.
      */
     protected boolean fixedShooter() {
@@ -191,10 +191,10 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Start pose", OpModeStorage.lastPose != null
                 ? "from autonomous" : "alliance start spot (place the robot there!)");
         if (fixedShooter()) {
-            telemetry.addData("Turret", "NO TURRET: held still, it must point out the BACK");
+            telemetry.addData("Turret", "NO TURRET: held still, it must be STRAIGHT (out the right side)");
         } else {
             telemetry.addData("Turret", turretWasZeroedHere
-                    ? "zeroed now: it must be pointing FORWARD" : "kept zero from earlier OpMode");
+                    ? "zeroed now: it must be STRAIGHT (out the right side)" : "kept zero from earlier OpMode");
         }
         telemetry.update();
     }

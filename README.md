@@ -43,7 +43,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 ### Before pressing start (INIT)
 
 1. **Pick the right alliance's TeleOp.** The turret aims at that alliance's HIVE: the CELL on the robot's half of the field.
-2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be pointing **straight forward** at that moment.
+2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be **straight** (centred) at that moment. Straight points out the robot's **right side** (`Turret.STRAIGHT_DEG` = −90°): that's how both autos start, robot sideways along the wall, turret facing the HIVE.
 3. **Robot position:**
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
    - Otherwise it assumes the robot is on the alliance start spot, the same spot the autos start from: **blue** x 80, y 132.5, front facing the red side (0°); **red** x 61.5, y 9, front facing the blue side (180°). Put it there.
@@ -63,7 +63,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Y | Clear a turret fault |
-| Right stick button (hold 1 s) | Re-zero the turret (point it straight forward first) |
+| Right stick button (hold 1 s) | Re-zero the turret (point it straight, out the right side, first) |
 | Left stick button (hold) | Precision driving (slow) |
 | X | Auto-hold on/off (holds the robot's position when the sticks are released) |
 | **Options** (Start on an Xbox-style pad) | **Reset the heading.** Point the robot's **front** straight down the field (away from your drivers), then press. See below |
@@ -102,7 +102,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 The easiest way to shoot while the shooting isn't tuned yet. There are four: **Blue Field Centric (simple shoot)**, **Blue Robot Centric (simple shoot)**, **Red Field Centric (simple shoot)** and **Red Robot Centric (simple shoot)**. All the other TeleOps are unchanged.
 
 - **Hold right trigger:** the flywheel spins to a fixed **3000 RPM** (`SIMPLE_SHOOT_RPM` in `subsystems/Flywheel.java`). It starts feeding once the wheel is within 100 RPM of that, and pauses if a ball knocks it more than 200 RPM off. Distance doesn't matter: there's no shot table.
-- **You aim by driving.** The robot never turns itself, and the turret servos just hold the turret still (like the no-turret TeleOps), so no turret encoder is needed. Point the turret straight out the back before INIT.
+- **You aim by driving.** The robot never turns itself, and the turret servos just hold the turret still (like the no-turret TeleOps), so no turret encoder is needed. Point the turret straight (out the right side) before INIT.
 - **D-pad up / down** still changes the speed by 100 RPM per press, and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
 - Telemetry shows `SIMPLE SHOOT` and `AT SPEED` when the wheel is at the fixed speed.
 
@@ -110,15 +110,15 @@ The easiest way to shoot while the shooting isn't tuned yet. There are four: **B
 
 For driving and shooting before the turret encoder is on the robot. There are four of them, next to the turret ones: **Blue Field Centric (no turret)**, **Blue Robot Centric (no turret)**, **Red Field Centric (no turret)** and **Red Robot Centric (no turret)**. The four turret TeleOps above are unchanged.
 
-- **The turret stays still.** Its 4 servos get the "stop" signal from INIT on, so they resist turning instead of spinning freely (with no signal they'd turn freely). How firmly depends on the servos, so check by hand. The turret encoder isn't used at all, so it can stay unplugged. Point the turret **straight out the back** (away from the intake) before INIT.
+- **The turret stays still.** Its 4 servos get the "stop" signal from INIT on, so they resist turning instead of spinning freely (with no signal they'd turn freely). How firmly depends on the servos, so check by hand. The turret encoder isn't used at all, so it can stay unplugged. Point the turret **straight** (out the right side, the way the autos start) before INIT.
 - **The code can't push the turret back if it gets knocked.** Without the encoder it can't see where the turret is. For matches, also lock it with a pin or a zip tie.
-- **The robot turns to aim.** While you hold **right trigger** (shoot), the robot turns so the back of the robot (the shooter) faces the goal, leading it when you drive. You keep driving with the left stick; the right stick's turning is ignored until you let go. It feeds only when the robot is within 2° of the aim, the flywheel is in the scoring band and the shot is possible: the same checks as with the turret.
+- **The robot turns to aim.** While you hold **right trigger** (shoot), the robot turns so its right side (the shooter, with the turret held straight) faces the goal, leading it when you drive. You keep driving with the left stick; the right stick's turning is ignored until you let go. It feeds only when the robot is within 2° of the aim, the flywheel is in the scoring band and the shot is possible: the same checks as with the turret.
 - **Buttons that change:** D-pad left / right moves the aim 2° per press, the operator's bumpers 0.5°. **Y** switches auto-aim off and on: with it off you turn the robot yourself, and it still only feeds once the robot is lined up. The right stick button does nothing.
 - **Telemetry** shows `Aim` (how far off the robot is, `ON TARGET`, auto-aim on or off) and `Turn rate`.
 - **Tuning** (`subsystems/HeadingAim.java`):
   - First measure `MAX_TURN_DEG_PER_SEC`: spin in place with the right stick fully over and read `Turn rate`. The code guesses 300°/s.
   - Then `KP` and `KD` the same way as the turret's: aim from standing still, raise `KP` if the turn is slow, raise `KD` if it swings past.
-  - `SHOOTER_FACING_DEG` is 180 (straight out the back). Change it if the turret is locked pointing another way.
+  - `SHOOTER_FACING_DEG` is −90 (out the right side), the same as the turret's straight position (`Turret.STRAIGHT_DEG`). Change both if the turret's straight position points another way.
 - **What a laptop simulation showed** (starting gains, drive turn rate 220–400°/s with 0.12–0.2 s of lag): a 180° turn settles in about 1 s with under 4° of overshoot. Driving past the HIVE 50 in away at 40 in/s, it stays aimed 86–97% of the time. At 60 in/s that close it is only 72%: a whole robot turns slower than a turret, so slow down to shoot on the move.
 
 ### How the turret works
@@ -132,10 +132,10 @@ For driving and shooting before the turret encoder is on the robot. There are fo
   - **drive feedforward** (`DRIVE_FF`): when the robot drives past the HIVE, the direction to the goal swings (about 86°/s at 60 in/s sideways, 40 in away). The turret turns with it straight away. `ShotCalculator` works out this rate from the measured robot speed, and it includes the shoot-on-the-move lead changing as the robot goes past (the lead itself changes as the robot goes past).
 - There is no I part on purpose: KS handles friction, and an I part would build up during the wrap-arounds.
 - **Why the drive feedforward matters:** in a desktop simulation, driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
-- It has 360° of travel (-180° to +180° from straight ahead). When the goal passes the limit behind the robot, the turret wraps back around the other way.
+- It has 360° of travel, ±180° from straight. Straight is out the right side, so that's −270° to +90° from the robot's front, and the limit is out the robot's left side. When the goal passes the limit, the turret wraps back around the other way.
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
-  - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret forward and hold the right stick button for 1 s.
+  - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret straight (out the right side) and hold the right stick button for 1 s.
 
 ### How the flywheel holds its speed
 
@@ -234,9 +234,9 @@ This follows FRC 4414 HighTide's TideShot: physics worked out offline, 1 ms step
 There are four in the Autonomous list on the Driver Station. They follow the paths drawn in the Pedro visualizer, saved in the repo as `paths/blue_lm2_turret.pp` and `paths/red_lm2_turret.pp`. These paths were drawn for the turret robot; the no-turret autos use them too until they get their own. The Red paths are the Blue ones turned half a turn around the middle of the field.
 
 - **Blue LM2** and **Red LM2:** the **turret tracks the HIVE** the whole time, also while driving, just like TeleOp. It's already aimed when the robot gets to a shooting spot.
-- **Blue LM2 (no turret)** and **Red LM2 (no turret):** for when the turret encoder isn't fitted. The turret servos hold the turret still, and at each shooting spot the **robot turns on the spot** until the shooter (out the back) faces the HIVE, like holding shoot in the no-turret TeleOps.
+- **Blue LM2 (no turret)** and **Red LM2 (no turret):** for when the turret encoder isn't fitted. The turret servos hold the turret still, and at each shooting spot the **robot turns on the spot** until the shooter (turret held straight, out the right side) faces the HIVE, like holding shoot in the no-turret TeleOps.
 
-**Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. Point the turret straight **forward** for the turret versions (INIT zeroes it there, and TeleOp keeps that zero), or straight **out the back** for the no-turret versions.
+**Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. The robot starts **sideways** along the wall with the turret **straight** (out the right side), so the turret faces the HIVE. That's the same for the turret and no-turret versions. The turret versions zero the turret there at INIT (TeleOp keeps that zero), and telemetry shows how far straight is from the HIVE's centre (about 2° on blue, 0° on red).
 
 **What it does, step by step** (the same on both sides):
 

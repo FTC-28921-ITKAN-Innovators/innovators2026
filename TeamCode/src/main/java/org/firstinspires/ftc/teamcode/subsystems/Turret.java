@@ -16,7 +16,9 @@ import com.qualcomm.robotcore.util.Range;
  * read in quadrature through a motor encoder port.
  *
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
- * matching Pedro's heading convention.
+ * matching Pedro's heading convention. The turret's STRAIGHT (centred) position points
+ * STRAIGHT_DEG from the robot's front: out the right side. The encoder is zeroed there, and the
+ * 360 degrees of travel (MIN_ANGLE to MAX_ANGLE) are measured from there.
  *
  * Safety: if the turret pushes hard without moving (dead encoder, hard stop) or ends up
  * well past its limits (encoder sign wrong), it FAULTS and stops. Press Y to clear.
@@ -46,8 +48,16 @@ public class Turret {
      */
     public static DcMotorSimple.Direction SERVO_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
-    // ---- Limits: one full turn (360 degrees) of travel. When the goal crosses a limit the
-    // turret wraps straight back around the other way to keep tracking it. ----
+    /**
+     * Where the turret points when it's straight (centred), degrees from the robot's front,
+     * counterclockwise positive. -90 = out the right side. Both autos start with the robot sideways
+     * along the wall and the turret straight, so it faces the HIVE (88 to 90 degrees to the right
+     * there). The no-turret versions hold the turret here too (HeadingAim.SHOOTER_FACING_DEG).
+     */
+    public static double STRAIGHT_DEG = -90.0;
+
+    // ---- Limits: one full turn (360 degrees) of travel, measured from STRAIGHT. When the goal
+    // crosses a limit the turret wraps straight back around the other way to keep tracking it. ----
     public static double MIN_ANGLE = -180.0;
     public static double MAX_ANGLE = 180.0;
 
@@ -94,9 +104,9 @@ public class Turret {
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final ElapsedTime stallTimer = new ElapsedTime();
 
-    private double targetAngle = 0.0;
+    private double targetAngle = STRAIGHT_DEG;
     private double trim = 0.0;
-    private double lastAngle = 0.0;
+    private double lastAngle = STRAIGHT_DEG;
     private double lastPower = Double.NaN;
     private boolean reachable = true;
     private double stallStartAngle = 0.0;
@@ -119,20 +129,25 @@ public class Turret {
         loopTimer.reset();
     }
 
-    /** Call only with the turret pointing straight forward. Also clears a fault. */
+    /** Call only with the turret straight (centred: out the right side, STRAIGHT_DEG). Also clears a fault. */
     public void zero() {
         encoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        targetAngle = 0.0;
+        targetAngle = STRAIGHT_DEG;
         trim = 0.0;
-        lastAngle = 0.0;
-        resetStall(0.0);
+        lastAngle = STRAIGHT_DEG;
+        resetStall(STRAIGHT_DEG);
         fault = null;
     }
 
+    /** Turret direction, degrees from the robot's front (counterclockwise positive). */
     public double angle() {
-        return ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
+        return STRAIGHT_DEG + ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
     }
+
+    /** Lowest and highest angle the turret may reach, degrees from the robot's front. */
+    public static double minAngle() { return STRAIGHT_DEG + MIN_ANGLE; }
+    public static double maxAngle() { return STRAIGHT_DEG + MAX_ANGLE; }
 
     /** Clear a fault so the turret starts tracking again (Y button). */
     public void clearFault() {
@@ -199,10 +214,10 @@ public class Turret {
         double velocity = (current - lastAngle) / dt;
         lastAngle = current;
 
-        if (fault == null && (current > MAX_ANGLE + RUNAWAY_MARGIN_DEG
-                || current < MIN_ANGLE - RUNAWAY_MARGIN_DEG)) {
+        if (fault == null && (current > maxAngle() + RUNAWAY_MARGIN_DEG
+                || current < minAngle() - RUNAWAY_MARGIN_DEG)) {
             fault = "past its limit: check ENCODER_SIGN / servo directions,"
-                    + " then point it forward and hold RS 1 s to re-zero";
+                    + " then point it straight (out the right side) and hold RS 1 s to re-zero";
         }
         if (fault != null) {
             setPower(0.0);
@@ -217,7 +232,7 @@ public class Turret {
         double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable);
 
         // Never push further past a limit
-        if ((power > 0 && current >= MAX_ANGLE) || (power < 0 && current <= MIN_ANGLE)) {
+        if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) {
             power = 0.0;
         }
         power = Range.clip(power, -MAX_POWER, MAX_POWER);
@@ -278,20 +293,29 @@ public class Turret {
      * back around. Sets {@link #reachable}.
      */
     private double chooseAimAngle(double desired, double current) {
+        double best = aimWithinLimits(desired, current, minAngle(), maxAngle());
+        if (Double.isNaN(best)) {
+            // Range smaller than a full turn and the goal is in the gap: wait at the near limit
+            reachable = false;
+            return current >= STRAIGHT_DEG ? maxAngle() : minAngle();
+        }
+        reachable = true;
+        return best;
+    }
+
+    /**
+     * The turn of the desired direction (desired + k * 360) inside [lo, hi] that is closest to the
+     * current angle, or NaN if none fits. No hardware, so it can be checked on a laptop.
+     */
+    public static double aimWithinLimits(double desired, double current, double lo, double hi) {
         double best = Double.NaN;
-        for (int k = -2; k <= 2; k++) {
+        for (int k = -3; k <= 3; k++) {
             double candidate = desired + 360.0 * k;
-            if (candidate < MIN_ANGLE || candidate > MAX_ANGLE) continue;
+            if (candidate < lo || candidate > hi) continue;
             if (Double.isNaN(best) || Math.abs(candidate - current) < Math.abs(best - current)) {
                 best = candidate;
             }
         }
-        if (Double.isNaN(best)) {
-            // Range smaller than a full turn and the goal is in the gap: wait at the near limit
-            reachable = false;
-            return current >= 0 ? MAX_ANGLE : MIN_ANGLE;
-        }
-        reachable = true;
         return best;
     }
 

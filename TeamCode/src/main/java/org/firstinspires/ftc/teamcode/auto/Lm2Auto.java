@@ -36,10 +36,10 @@ import java.util.Set;
  * it only feeds when the flywheel's actual speed is in the scoring band and the shooter is on
  * target.
  *   - TURRET versions: the turret tracks the HIVE the whole time, also while driving, so it is
- *     already aimed when the robot gets to a shooting spot. Point the turret straight FORWARD
- *     before INIT: INIT zeroes it there.
- *   - NO-TURRET versions (fixedShooter() = true): the turret servos hold it still, pointing out
- *     the back, and at each shooting spot the robot turns on the spot until the shooter faces
+ *     already aimed when the robot gets to a shooting spot. Start the robot sideways along
+ *     the wall with the turret straight (out the right side), facing the HIVE: INIT zeroes it there.
+ *   - NO-TURRET versions (fixedShooter() = true): the turret servos hold it still, straight (out
+ *     the right side, the way it starts), and at each shooting spot the robot turns on the spot until the shooter faces
  *     the HIVE. No turret encoder needed.
  *
  * Which CELL it aims at: the end of our HIVE on the same side as the next shooting spot (from
@@ -99,7 +99,7 @@ public abstract class Lm2Auto extends OpMode {
     protected abstract List<Step> buildSteps();
 
     /**
-     * true = no turret: the servos hold the turret still (pointing out the back) and the robot
+     * true = no turret: the servos hold the turret still (straight, out the right side) and the robot
      * turns to aim at each shooting spot. The turret versions leave this false.
      */
     protected boolean fixedShooter() {
@@ -147,7 +147,7 @@ public abstract class Lm2Auto extends OpMode {
         if (fixedShooter()) {
             turretLock = new TurretLock(hardwareMap);   // holds the turret still, no encoder needed
         } else {
-            turret = new Turret(hardwareMap, true);     // a new match: zero here (turret pointing forward)
+            turret = new Turret(hardwareMap, true);     // a new match: zero here (turret straight, facing the HIVE)
             OpModeStorage.turretHomed = true;           // TeleOp keeps this zero
         }
 
@@ -162,8 +162,14 @@ public abstract class Lm2Auto extends OpMode {
                 fixedShooter() ? "NO TURRET (robot turns to aim)" : "turret tracks the HIVE");
         telemetry.addData("Start here", "x %.1f  y %.1f  heading %.0f°",
                 startPose().x(), startPose().y(), Math.toDegrees(startPose().heading()));
-        telemetry.addLine(fixedShooter() ? "Point the turret straight out the BACK."
-                : "Point the turret straight FORWARD (it was zeroed there).");
+        telemetry.addLine("Robot sideways along the wall, turret STRAIGHT (out the right side): it faces the HIVE."
+                + (fixedShooter() ? "" : " It was zeroed there."));
+        Pose pivot = Turret.pivotPose(startPose()), hive = FieldConstants.hiveFor(alliance());
+        double toHive = Math.toDegrees(com.pedropathing.utils.Angle.normalizeSigned(
+                Math.atan2(hive.y() - pivot.y(), hive.x() - pivot.x()) - startPose().heading()));
+        double shooterDeg = fixedShooter() ? HeadingAim.SHOOTER_FACING_DEG : Turret.STRAIGHT_DEG;
+        telemetry.addData("Check", "the shooter is %.0f° from the HIVE's centre (should be small)",
+                Math.abs(Math.toDegrees(com.pedropathing.utils.Angle.normalizeSigned(Math.toRadians(toHive - shooterDeg)))));
         telemetry.update();
     }
 

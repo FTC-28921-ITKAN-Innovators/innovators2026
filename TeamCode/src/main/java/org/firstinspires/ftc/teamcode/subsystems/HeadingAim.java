@@ -17,9 +17,10 @@ public final class HeadingAim {
 
     /**
      * Which way the shooter points, degrees counterclockwise from the robot's front (the
-     * intake side). 180 = straight out the back.
+     * intake side). The turret is held straight, so this matches Turret.STRAIGHT_DEG:
+     * -90 = out the right side, the way it faces the HIVE at the start of auto.
      */
-    public static double SHOOTER_FACING_DEG = 180.0;
+    public static double SHOOTER_FACING_DEG = -90.0;
 
     // ---- Controller (TODO: tune on the robot) ----
     // Starting values from a laptop simulation (drive turn rate 220-400 deg/s, 0.12-0.2 s lag):

@@ -13,8 +13,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * firmly depends on the servo: check by hand that the turret doesn't swing easily.
  *
  * Limit: without the encoder the code can't see where the turret is, so it can't push it
- * back if something knocks it. Point the turret backward (away from the intake) before
- * INIT. For matches, also lock it mechanically (pin or zip tie).
+ * back if something knocks it. Point the turret straight (centred, out the right side:
+ * HeadingAim.SHOOTER_FACING_DEG) before INIT. For matches, also lock it mechanically (pin or zip tie).
  */
 public class TurretLock {
 
