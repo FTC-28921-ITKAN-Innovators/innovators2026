@@ -295,7 +295,7 @@ public abstract class BaseTeleOp extends OpMode {
             rezeroDone = false;
         } else if (!rezeroDone && rezeroHeld.seconds() >= REZERO_HOLD_SEC) {
             turret.zero();
-            for (LynxModule hub : hubs) hub.clearBulkCache();   // drop the pre-reset count
+            for (LynxModule hub : hubs) hub.clearBulkCache();   // read the count fresh next loop
             rezeroDone = true;
             gamepad1.rumble(400);
         }

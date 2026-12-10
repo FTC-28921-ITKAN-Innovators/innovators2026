@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.pedropathing.math.Pose;
 import com.pedropathing.utils.Angle;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -12,8 +11,10 @@ import com.qualcomm.robotcore.util.Range;
 
 /**
  * Turret: 4 SWYFT continuous-rotation servos (28T) drive the 56T turret gear.
- * A REV Through Bore Encoder V2 on a 26T gear meshes with the turret gear and is
- * read in quadrature through a motor encoder port.
+ * A REV Through Bore Encoder V2 on a 26T gear meshes with the turret gear. Its cable goes in the
+ * Control Hub's encoder port 0, next to the back-left drive motor, so it is read through that motor
+ * (ENCODER_NAME = "bl"): a port has only one name. The turret only READS that count. It never
+ * resets it or changes the motor's mode, because that motor drives the robot.
  *
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
  * matching Pedro's heading convention. The turret's STRAIGHT position (where it starts in auto) points
@@ -39,6 +40,12 @@ public class Turret {
     /** Turret top speed at full servo power: 161 RPM * 28/56 = about 483 deg/s. */
     public static double MAX_DEG_PER_SEC =
             SERVO_FREE_RPM * (SERVO_GEAR_TEETH / TURRET_TEETH) * 360.0 / 60.0;
+
+    /**
+     * Name of the motor whose encoder port the turret encoder is plugged into: the Control Hub's
+     * port 0, which is the back-left drive motor. Only its encoder count is read.
+     */
+    public static String ENCODER_NAME = "bl";
 
     // ---- Directions (TODO: check on the robot) ----
     /** +1 or -1 so that turning the turret LEFT makes the angle go UP. */
@@ -122,26 +129,26 @@ public class Turret {
     private double stallExpectedDeg = 0.0;
     private boolean started = false;
     private String fault = null;
+    /**
+     * Encoder count when the turret was zeroed (straight). Static, so TeleOp keeps auto's zero; it
+     * starts again at 0 when the robot app restarts, and so does OpModeStorage.turretHomed.
+     */
+    private static int zeroCount = 0;
 
     public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
         for (int i = 0; i < servos.length; i++) {
             servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // Servo Hub ports 1-4
             servos[i].setDirection(SERVO_DIRECTION);   // same for all four
         }
-        // The encoder lives on a motor port; the "motor" there is just a name for it.
-        encoder = hardwareMap.get(DcMotorEx.class, "turretEncoder");
-        if (zeroEncoder) {
-            zero();
-        } else {
-            encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        }
+        // The encoder is plugged into a drive motor's encoder port: read its count, never touch the motor.
+        encoder = hardwareMap.get(DcMotorEx.class, ENCODER_NAME);
+        if (zeroEncoder) zero();
         loopTimer.reset();
     }
 
     /** Call only with the turret straight (out the right side, STRAIGHT_DEG). Also clears a fault. */
     public void zero() {
-        encoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        encoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        zeroCount = rawCount();   // remembered, not a hardware reset: that would upset the drive motor
         targetAngle = STRAIGHT_DEG;
         trim = 0.0;
         lastAngle = STRAIGHT_DEG;
@@ -151,7 +158,17 @@ public class Turret {
 
     /** Turret direction, degrees from the robot's front (counterclockwise positive). */
     public double angle() {
-        return STRAIGHT_DEG + ENCODER_SIGN * encoder.getCurrentPosition() / TICKS_PER_DEGREE;
+        return STRAIGHT_DEG + ENCODER_SIGN * (rawCount() - zeroCount) / TICKS_PER_DEGREE;
+    }
+
+    /**
+     * The encoder's own count. The SDK flips a motor's count when the motor is set to REVERSE, and
+     * Pedro reverses the left drive motors, so undo that: the turret's direction must not change if
+     * someone flips the drive motor.
+     */
+    private int rawCount() {
+        int count = encoder.getCurrentPosition();
+        return encoder.getDirection() == DcMotorSimple.Direction.REVERSE ? -count : count;
     }
 
     /** Lowest and highest angle the turret may reach, degrees from the robot's front. */

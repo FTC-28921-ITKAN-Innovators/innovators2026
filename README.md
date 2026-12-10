@@ -373,14 +373,13 @@ The code finds each part by its **name** in the robot configuration on the Drive
 
 | Where | Port | Name | Type in the configuration | What it is |
 | --- | --- | --- | --- | --- |
-| Control Hub, motors | 0 | `bl` | Motor | Back left drive |
+| Control Hub, motors | 0 | `bl` | Motor | Back left drive. The **turret encoder** cable goes in this port's encoder socket (the small 4-pin one): the turret reads it through `bl`, so it needs no name of its own |
 | Control Hub, motors | 1 | `fl` | Motor | Front left drive |
 | Control Hub, motors | 2 | `br` | Motor | Back right drive |
 | Control Hub, motors | 3 | `fr` | Motor | Front right drive |
 | Expansion Hub, motors | 1 | `in2` | Motor | Intake motor 2 |
 | Expansion Hub, motors | 2 | `shooter1` | Motor | Flywheel. Its **encoder cable must be plugged into port 2 too**, or the flywheel faults |
 | Expansion Hub, motors | 3 | `in1` | Motor | Intake motor 1 |
-| Expansion Hub, motors | 0 | `turretEncoder` | Motor | Later, when the turret encoder is fitted: only the encoder cable goes here. Port 0 (or 3) counts fast enough for it, and 3 is taken |
 | Servo Hub | 0 | `flower` | Servo | Flower mech |
 | Servo Hub | 1, 2, 3, 4 | `turret1`, `turret2`, `turret3`, `turret4` | Continuous Rotation Servo | Turret servos (port 1 = `turret1`, and so on) |
 | Servo Hub | 5 | `gate` | Servo | Shooter blocker (the gate) |
@@ -388,7 +387,7 @@ The code finds each part by its **name** in the robot configuration on the Drive
 
 - The drive's left side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
 - If the two intake motors fight each other, flip `IN1_DIRECTION` or `IN2_DIRECTION` in `subsystems/Intake.java`.
-- The no-turret TeleOps don't need `turretEncoder` in the configuration. The turret TeleOps do.
+- The turret encoder is read through the back-left drive motor (`Turret.ENCODER_NAME` = `bl`), because a port has only one name. The turret only reads that count. It never resets it or changes the motor, so the drive isn't affected, and the drive motor's own encoder can't be plugged in (the drive uses the Pinpoint instead). The SDK flips a reversed motor's count; the turret code undoes that, so reversing `bl` doesn't change the turret's direction. Port 0 counts fast enough for this encoder (ports 0 and 3 are the fast ones).
 
 ---
 
