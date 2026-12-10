@@ -5,6 +5,8 @@ Robot code for **FTC Team 28921, ITKAN Innovators**, for the 2026-2027 season.
 The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and four LM2 autonomous routines: Blue LM2 and Red LM2, each also in a no-turret version.
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
+>
+> **The turret, blocker and flower mech positions are not tuned yet.** The numbers in the code are guesses. See step 8 below.
 
 ## What still needs to be done
 
@@ -17,7 +19,9 @@ In order. Each step links to the details.
 5. **Tune the flywheel speed control and decide on idling.** Run the [Flywheel Idle Test](#flywheel-idle-test) twice (full battery, then a used one). With 4 steel flywheels, a spin-up from a stop takes about 1.3 s, so idling or coasting between volleys probably matters. The TeleOps don't idle yet: once the test says what to do, that has to be added to `BaseTeleOp.java`.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
-8. **Set the servo positions** for the blocker and the flower with the [servo tuners](#flower-and-blocker-servo-tuners).
+8. **Tune the mechanism positions: turret, blocker and flower. None of them are tuned yet.**
+   - **Turret:** check that straight (its zero, out the robot's right side, `Turret.STRAIGHT_DEG` = −90°) really is straight, and that the travel limits (`MIN_ANGLE` −90°, `MAX_ANGLE` +270°) match how far the turret can turn before the wiring pulls. During INIT the servos are off, so turn the turret by hand and read *Turret angle* on the Driver Station.
+   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners).
 9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
