@@ -17,7 +17,7 @@ In order. Each step links to the details.
 5. **Tune the flywheel speed control and decide on idling.** Run the [Flywheel Idle Test](#flywheel-idle-test) twice (full battery, then a used one). With 4 steel flywheels, a spin-up from a stop takes about 1.3 s, so idling or coasting between volleys probably matters. The TeleOps don't idle yet: once the test says what to do, that has to be added to `BaseTeleOp.java`.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
-8. **Set the servo positions** for the blocker and the flower.
+8. **Set the servo positions** for the blocker and the flower with the [servo tuners](#flower-and-blocker-servo-tuners).
 9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
@@ -270,6 +270,27 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 
 These are for testing on the bench, not for matches. On the Driver Station they're in the group **Test**.
 
+### Flower and Blocker Servo Tuners
+
+These find the two positions of the flower mech (`POSITION_A`, `POSITION_B` in `subsystems/Flower.java`) and of the shooter blocker (`CLOSED_POS`, `OPEN_POS` in `subsystems/Blocker.java`). Run **Flower Servo Tuner** or **Blocker Servo Tuner**. Position 1 is where the servo starts in a match (flower up, blocker closed). Position 2 is the other one (flower down, blocker open).
+
+The servo doesn't move during INIT or at Start, because the positions in the code may not be tuned yet and could drive the mech into a hard stop. Your first button press decides: X or Y goes to a saved position, and any D-pad button starts from the middle (0.5). Keep fingers clear from then on.
+
+| Button (gamepad 1) | What it does |
+| --- | --- |
+| D-pad up / down | Move the servo by 0.01 |
+| D-pad right / left | Move the servo by 0.05 |
+| Hold either trigger | Ten times smaller steps (0.001 and 0.005) |
+| X / Y | Go to position 1 / position 2 |
+| A | Flip between the two positions, like the robot does |
+| Left / right bumper | Save where the servo is now as position 1 / position 2 (this never moves the servo) |
+
+How to use it:
+1. Press a D-pad button to start from the middle. Move the servo until the mech sits where you want it. Don't leave it pushing hard against a hard stop: back off 0.01 or so, or the servo strains and gets hot.
+2. Press the left bumper (position 1) or the right bumper (position 2) to save it. Do the same for the other position.
+3. Press A a few times to check both positions.
+4. Copy the two lines shown on the Driver Station into the Java file it names. Saved values are used by every OpMode, so you can try them in TeleOp straight away. They are lost when the robot is powered off or new code is installed (*Restart Robot* on the Driver Station keeps them).
+
 ### Flywheel Idle Test
 
 Should the flywheel idle (spin slowly between shots), and how fast? There are three choices:
@@ -478,8 +499,8 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - `BANG_BELOW_RPM` (150): hold A and watch the top speed. If it goes past the top of the band, try a little higher or lower: overshoot can come from stopping full power too late (raise it) or from the I part building up on a slow way in (lower it, or lower `KI_VOLTS_PER_RPM_SEC`). If the wheel crawls up the last 100 rpm, lower it.
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
-- [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`.
-- [ ] `Flower.java`: `POSITION_A` and `POSITION_B`.
+- [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`, with the [Blocker Servo Tuner](#flower-and-blocker-servo-tuners).
+- [ ] `Flower.java`: `POSITION_A` and `POSITION_B`, with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners).
 
 **5. Field** (`FieldConstants.java`)
 - How the field sits in the code (the same frame as the Pedro visualizer and the auto paths): the audience is at the bottom (low y), red's drivers at the left wall, blue's at the right wall. The field is the same after half a turn (the GARDENs are in opposite corners).
@@ -514,7 +535,10 @@ teamcode/
 │   └── MovingShotTable.java      GENERATED by tools/shot-calculator: moving shots
 ├── test/
 │   ├── FlywheelIdleTest.java     test OpMode: best flywheel idle speed, current draw
-│   └── FlywheelIdleSweep.java    the automatic part of that test (no hardware)
+│   ├── FlywheelIdleSweep.java    the automatic part of that test (no hardware)
+│   ├── ServoTuner.java           finds a two-position servo's positions
+│   ├── FlowerServoTuner.java     test OpMode: flower POSITION_A / POSITION_B
+│   └── BlockerServoTuner.java    test OpMode: blocker CLOSED_POS / OPEN_POS
 ├── pedro/
 │   ├── Constants.java            drivetrain, Pinpoint and Foresight config
 │   └── Tuning.java               AutoTune entries

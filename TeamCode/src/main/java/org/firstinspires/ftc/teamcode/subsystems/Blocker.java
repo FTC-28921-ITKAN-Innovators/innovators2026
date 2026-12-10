@@ -10,11 +10,14 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  */
 public class Blocker {
 
-    // TODO: find these with a servo tester or by trying values
+    // TODO: find these with the Blocker Servo Tuner (Test group)
     public static double CLOSED_POS = 0.0;
     public static double OPEN_POS = 0.5;
     /** Time for the servo to swing open before the intake starts pushing. */
     public static double OPEN_TIME_SEC = 0.15;
+
+    /** Name in the Driver Station configuration (Servo Hub port 5, the shooter blocker). */
+    public static final String HARDWARE_NAME = "gate";
 
     private final Servo servo;
     private final ElapsedTime sinceOpened = new ElapsedTime();
@@ -22,7 +25,7 @@ public class Blocker {
 
     public Blocker(HardwareMap hardwareMap) {
         // No position is sent here: servos must not move during INIT.
-        servo = hardwareMap.get(Servo.class, "gate");   // Servo Hub port 5 (the shooter blocker)
+        servo = hardwareMap.get(Servo.class, HARDWARE_NAME);
     }
 
     /** Call at Start: sends the closed position for the first time. */
