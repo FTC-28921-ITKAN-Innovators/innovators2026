@@ -159,7 +159,7 @@ public abstract class BaseTeleOp extends OpMode {
 
     @Override
     public void init() {
-        // Read every sensor on a hub in one go per loop (cache cleared at the top of loop()).
+        // Read every sensor on a hub in one go per loop (cache cleared at the top of init_loop() and loop()).
         // MANUAL, not AUTO: AUTO re-reads the hub whenever a value is read twice.
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) {
@@ -186,6 +186,7 @@ public abstract class BaseTeleOp extends OpMode {
 
     @Override
     public void init_loop() {
+        for (LynxModule hub : hubs) hub.clearBulkCache();   // fresh readings during INIT too (turret angle)
         telemetry.addData("Drive", fieldCentric() ? "FIELD-centric" : "ROBOT-centric");
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addData("Start pose", OpModeStorage.lastPose != null
@@ -195,6 +196,10 @@ public abstract class BaseTeleOp extends OpMode {
         } else {
             telemetry.addData("Turret", turretWasZeroedHere
                     ? "zeroed now: it must be STRAIGHT (out the right side)" : "kept zero from earlier OpMode");
+            // The servos are off until Start, so the turret can be turned by hand to check the encoder:
+            // left (counterclockwise) must make this go UP; the limits are -90 (clockwise) and +270.
+            telemetry.addData("Turret angle", "%.1f° from straight (limits %.0f to %.0f)",
+                    turret.angle() - Turret.STRAIGHT_DEG, Turret.MIN_ANGLE, Turret.MAX_ANGLE);
         }
         telemetry.update();
     }
