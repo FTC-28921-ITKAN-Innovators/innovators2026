@@ -284,12 +284,22 @@ The servo doesn't move during INIT or at Start, because the positions in the cod
 | X / Y | Go to position 1 / position 2 |
 | A | Flip between the two positions, like the robot does |
 | Left / right bumper | Save where the servo is now as position 1 / position 2 (this never moves the servo) |
+| B | Turn the servo's output back on where it is, if the hub turned it off (see below) |
+
+**Fitting the horn (do this first, or whenever the mech has been taken off the servo):**
+1. Take the horn (the arm on the servo's shaft) off, so the servo can turn freely.
+2. Run the tuner and press any D-pad button. The servo goes to the middle (0.5) and holds there.
+3. Put the horn back on with the mech in the **middle** of its travel.
+
+Now 0.5 is always a safe spot, and both positions are within reach on either side. If the horn is on the wrong way, the first press can drive the mech into a hard stop.
 
 How to use it:
 1. Press a D-pad button to start from the middle. Move the servo until the mech sits where you want it. Don't leave it pushing hard against a hard stop: back off 0.01 or so, or the servo strains and gets hot.
 2. Press the left bumper (position 1) or the right bumper (position 2) to save it. Do the same for the other position.
 3. Press A a few times to check both positions.
 4. Copy the two lines shown on the Driver Station into the Java file it names. Saved values are used by every OpMode, so you can try them in TeleOp straight away. They are lost when the robot is powered off or new code is installed (*Restart Robot* on the Driver Station keeps them).
+
+**If the servo goes limp** (you can turn it by hand, and it's silent): look at *Port output (read from the hub)* on the Driver Station. If it says **OFF**, the hub has turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to turn it back on where it is. Every move turns the output back on. If it goes off again straight away, the position is still against the stop: move further away, or fit the horn again as above. If it says **ON** but the servo is still limp, check the cable and the configuration.
 
 ### Flywheel Idle Test
 

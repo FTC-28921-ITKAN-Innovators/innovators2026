@@ -1,7 +1,11 @@
 package org.firstinspires.ftc.teamcode.test;
 
+import com.qualcomm.hardware.lynx.LynxServoController;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoController;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import java.util.Locale;
 
@@ -17,6 +21,7 @@ import java.util.Locale;
  *   X / Y                 go to position 1 / position 2
  *   A                     flip between position 1 and position 2
  *   left / right bumper   save where the servo is now as position 1 / position 2
+ *   B                     turn the servo's output back on where it is (after the hub cut it)
  *
  * The servo doesn't move during INIT or at Start: the saved positions may still be untuned and
  * could drive the mech into a hard stop. The first press decides: X or Y goes to a saved
@@ -24,6 +29,12 @@ import java.util.Locale;
  * Saved positions are used by every OpMode until the robot is powered off or new code is
  * installed. To keep them for good, copy the two lines shown on the Driver Station into the
  * subsystem's Java file.
+ *
+ * Why every move clears the SDK's memory first: the SDK remembers it has turned a port's output
+ * on and never sends that command again. If the hub turns the port off by itself (for example
+ * after the servo stalls against a hard stop), the servo goes limp and later positions do
+ * nothing until a new OpMode starts. So each move makes the SDK send "output on" again, and the
+ * hub's real output state is read twice a second and shown on the Driver Station.
  */
 public abstract class ServoTuner extends OpMode {
 
@@ -33,10 +44,14 @@ public abstract class ServoTuner extends OpMode {
     public static double PRECISE_FACTOR = 0.1;
     /** Where the first D-pad press puts the servo. */
     public static double START_POSITION = 0.5;
+    /** How often the hub's real output state is read, seconds (each read is one message to the hub). */
+    public static double OUTPUT_CHECK_SEC = 0.5;
 
     private Servo servo;
     private double position = Double.NaN;   // NaN until the first command: the servo is off
     private int lastGoTo = 0;   // 1 or 2 when the servo is at that saved position, else 0
+    private final ElapsedTime sinceOutputCheck = new ElapsedTime();
+    private Boolean hubOutputOn;   // what the hub last said about this port's output; null = not read
 
     /** Name shown on telemetry, for example "Flower". */
     protected abstract String mechName();
@@ -91,14 +106,31 @@ public abstract class ServoTuner extends OpMode {
         // Saving never moves the servo. Nothing to save until it has been sent somewhere.
         if (pressLB && !Double.isNaN(position)) save(1);
         if (pressRB && !Double.isNaN(position)) save(2);
+        // B sends the same position again, which turns the output back on without moving the servo.
+        if (gamepad1.bWasPressed() && !Double.isNaN(position)) moveTo(position);
+
+        if (!Double.isNaN(position) && sinceOutputCheck.seconds() >= OUTPUT_CHECK_SEC) {
+            hubOutputOn = readHubOutput();
+            sinceOutputCheck.reset();
+        }
 
         telemetry.addData(mechName() + " servo", Double.isNaN(position) ? "off (not sent yet)"
                 : String.format(Locale.US, "%.3f%s", position,
                         lastGoTo == 0 ? "" : String.format(Locale.US, "  (at position %d)", lastGoTo)));
+        if (!Double.isNaN(position)) {
+            telemetry.addData("Port output (read from the hub)",
+                    hubOutputOn == null ? "can't be read" : hubOutputOn ? "ON" : "OFF");
+            if (Boolean.FALSE.equals(hubOutputOn)) {
+                telemetry.addLine("The hub turned this port OFF, so the servo is limp. This usually means it "
+                        + "stalled against a hard stop. Pick a position away from the stop, or press B to "
+                        + "turn it back on where it is.");
+            }
+        }
         telemetry.addLine(String.format(Locale.US,
                 "D-pad up/down %.3f, right/left %.3f. Hold a trigger for steps x%.1f.",
                 FINE_STEP, COARSE_STEP, PRECISE_FACTOR));
-        telemetry.addLine("X / Y go to position 1 / 2, A flips between them. LB / RB saves here as 1 / 2.");
+        telemetry.addLine("X / Y go to position 1 / 2, A flips between them. LB / RB saves here as 1 / 2. "
+                + "B turns the output back on.");
         showSaved();
     }
 
@@ -124,6 +156,27 @@ public abstract class ServoTuner extends OpMode {
     private void moveTo(double target) {
         // Round to 0.001 so the shown value is exactly what's sent, with no 0.30000000004s.
         position = Math.round(Math.max(0.0, Math.min(1.0, target)) * 1000.0) / 1000.0;
+        // Make the SDK forget what it last sent, so setPosition really sends the position AND the
+        // "output on" command, even if the hub has turned the port off by itself.
+        ServoController controller = servo.getController();
+        if (controller instanceof LynxServoController) {
+            ((LynxServoController) controller).forgetLastKnown();
+        } else if (servo instanceof PwmControl) {
+            ((PwmControl) servo).setPwmDisable();   // the next setPosition turns it back on
+        }
         servo.setPosition(position);
+        sinceOutputCheck.reset();   // give the hub a moment before checking the output
+        hubOutputOn = null;
+    }
+
+    /** Asks the hub whether this port's output is on. Null if this controller can't say. */
+    private Boolean readHubOutput() {
+        ServoController controller = servo.getController();
+        if (!(controller instanceof LynxServoController)) return null;
+        // With the memory cleared, the SDK asks the hub instead of answering from memory. That also
+        // stores the real answer, so the next move turns the output back on if it was off.
+        LynxServoController lynx = (LynxServoController) controller;
+        lynx.forgetLastKnown();
+        return lynx.isServoPwmEnabled(servo.getPortNumber());
     }
 }
