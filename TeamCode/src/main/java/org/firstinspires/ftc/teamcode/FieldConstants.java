@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.math.Pose;
 
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
+
 /**
  * Field positions in Pedro coordinates (inches, 0 to 144), the same frame as the Pedro
  * visualizer and the auto path files in paths/.
@@ -61,12 +63,6 @@ public final class FieldConstants {
     public static Pose BLUE_START = new Pose(80, 132.5, Math.toRadians(0));
     public static Pose RED_START = new Pose(61.5, 9, Math.toRadians(180));
 
-    /**
-     * Field-centric "forward" (and the Options heading reset): straight away from that alliance's
-     * drivers. Blue's drivers are at the right wall, so forward points left (180°); red's the other way.
-     */
-    public static double BLUE_FORWARD_DEG = 180.0;
-    public static double RED_FORWARD_DEG = 0.0;
 
     public static Pose hiveFor(Alliance alliance) {
         return alliance == Alliance.BLUE ? BLUE_HIVE : RED_HIVE;
@@ -98,8 +94,14 @@ public final class FieldConstants {
         return alliance == Alliance.BLUE ? BLUE_START : RED_START;
     }
 
-    /** Field-centric "forward" for this alliance, radians. */
+    /**
+     * Field-centric "forward" (and the Options heading reset), radians: the way the shooter side
+     * points when the robot sits at this alliance's auto start. The robot starts sideways along the
+     * wall with the turret straight (out its right side) facing the HIVE, and the driver stands
+     * behind it, so stick up drives out the shooter side from there. It follows the start pose:
+     * blue 0° + (-90°) = 270° (down the field from the top wall), red 180° + (-90°) = 90° (up it).
+     */
     public static double forwardFor(Alliance alliance) {
-        return Math.toRadians(alliance == Alliance.BLUE ? BLUE_FORWARD_DEG : RED_FORWARD_DEG);
+        return startFor(alliance).heading() + Math.toRadians(Turret.STRAIGHT_DEG);
     }
 }

@@ -35,7 +35,7 @@ Pick the one for your alliance. On the Driver Station they're grouped under **Bl
 | **Red Field Centric** | Red | Field-centric |
 | **Red Robot Centric** | Red | Robot-centric |
 
-- **Field-centric:** pushing the stick forward always drives away from the drivers, whichever way the robot faces.
+- **Field-centric:** pushing the stick forward always drives the same way down the field, whichever way the robot faces. That way is set by the auto start spot: put the robot where auto starts (sideways along the wall, turret straight toward the HIVE), stand behind it, and stick up drives out its shooter side, away from you. Blue: toward the audience. Red: toward the rear wall.
 - **Robot-centric:** pushing the stick forward drives the way the robot faces.
 
 The alliance sets which HIVE the turret aims at and where the robot starts. Apart from alliance and driving style, all four are the same. The **driver** (gamepad 1) runs everything, and the **operator** (gamepad 2) can also adjust the turret aim.
@@ -74,7 +74,7 @@ The driver's controller **rumbles** when the flywheel reaches the shot's speed w
 
 **Resetting the heading (Options button).** The robot works out which way it faces from the odometry. If that drifts, or the robot got bumped hard, the turret (or, in the no-turret TeleOps, the robot itself) aims a little off the goal. To fix it:
 
-1. Turn the robot so its **front** points straight across the field, away from your drivers (blue: toward the red side; red: toward the blue side).
+1. Turn the robot so its **front** points straight down the field, the way field-centric "forward" goes (blue: toward the audience; red: toward the rear wall).
 2. Press **Options**. The controller rumbles.
 
 The robot now takes that direction as its heading. Goal tracking uses it straight away, and so does field-centric "forward". Only the heading changes: the robot's x / y spot on the field stays the same. For about 5 loops (a tenth of a second) it won't feed while it relearns its speed. Line the robot up carefully: if it is 5° off when you press, every shot aims about 5° off.
@@ -516,7 +516,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] `BLUE_HIVE` (84.5, 72) and `RED_HIVE` (59.5, 72): the HIVE pivots, seen from above, taken from the field drawing. Check them: drive the turret pivot right under each HIVE's pivot and copy the X/Y from telemetry.
 - The code aims at a CELL's mouth: 15.7 in (`MOUTH_OFFSET_IN`) from the pivot, toward that end.
 - [ ] `BLUE_RAISED_AT_START` (top end) and `RED_RAISED_AT_START` (bottom end): which end starts raised. The manual says the CELL that points at a FLOWER starts tilted down. Check this on the real field. TeleOp doesn't use this: it aims at the CELL on the robot's half of the field.
-- `BLUE_START` and `RED_START` are the autos' start points. `BLUE_FORWARD_DEG` (180) and `RED_FORWARD_DEG` (0) set field-centric "forward" and the Options heading reset: straight away from that alliance's drivers.
+- `BLUE_START` and `RED_START` are the autos' start points, and TeleOp's too when no auto ran before it. Field-centric "forward" and the Options heading reset come from them (`forwardFor`): the way the shooter side points at the start spot, start heading + `Turret.STRAIGHT_DEG` (−90°). Blue: 0° − 90° = 270°. Red: 180° − 90° = 90°.
 
 ---
 
