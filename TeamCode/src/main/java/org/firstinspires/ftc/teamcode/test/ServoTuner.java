@@ -51,7 +51,8 @@ public abstract class ServoTuner extends OpMode {
     private double position = Double.NaN;   // NaN until the first command: the servo is off
     private int lastGoTo = 0;   // 1 or 2 when the servo is at that saved position, else 0
     private final ElapsedTime sinceOutputCheck = new ElapsedTime();
-    private Boolean hubOutputOn;   // what the hub last said about this port's output; null = not read
+    private Boolean hubOutputOn;   // what the hub last said about this port's output; null = it can't say
+    private boolean outputChecked = false;   // false from each move until the next check
 
     /** Name shown on telemetry, for example "Flower". */
     protected abstract String mechName();
@@ -111,6 +112,7 @@ public abstract class ServoTuner extends OpMode {
 
         if (!Double.isNaN(position) && sinceOutputCheck.seconds() >= OUTPUT_CHECK_SEC) {
             hubOutputOn = readHubOutput();
+            outputChecked = true;
             sinceOutputCheck.reset();
         }
 
@@ -119,8 +121,9 @@ public abstract class ServoTuner extends OpMode {
                         lastGoTo == 0 ? "" : String.format(Locale.US, "  (at position %d)", lastGoTo)));
         if (!Double.isNaN(position)) {
             telemetry.addData("Port output (read from the hub)",
-                    hubOutputOn == null ? "can't be read" : hubOutputOn ? "ON" : "OFF");
-            if (Boolean.FALSE.equals(hubOutputOn)) {
+                    !outputChecked ? "checking..." : hubOutputOn == null ? "can't be read"
+                            : hubOutputOn ? "ON" : "OFF");
+            if (outputChecked && Boolean.FALSE.equals(hubOutputOn)) {
                 telemetry.addLine("The hub turned this port OFF, so the servo is limp. This usually means it "
                         + "stalled against a hard stop. Pick a position away from the stop, or press B to "
                         + "turn it back on where it is.");
@@ -166,7 +169,7 @@ public abstract class ServoTuner extends OpMode {
         }
         servo.setPosition(position);
         sinceOutputCheck.reset();   // give the hub a moment before checking the output
-        hubOutputOn = null;
+        outputChecked = false;      // shows "checking..." until then, not "can't be read"
     }
 
     /** Asks the hub whether this port's output is on. Null if this controller can't say. */
