@@ -305,7 +305,7 @@ How to use it:
 
 **If the servo goes limp** (you can turn it by hand, and it's silent): look at *Port output (read from the hub)* on the Driver Station. If it says **OFF**, the hub has turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to turn it back on where it is. Every move turns the output back on. If it goes off again straight away, the position is still against the stop: move further away, or fit the horn again as above. If it says **ON** but the servo is still limp, check the cable and the configuration.
 
-**Is every hub connected?** From INIT on, the bottom of the screen lists every hub (Control Hub, Expansion Hub 2, Servo Hub 3). Each line shows whether it is **connected**, the battery voltage it measures, and how many times it **dropped out** during this run. The servo's own hub is marked *<- this servo*. Any warning the SDK has for a hub, such as a reset, shows under it. A hub that dropped out even once means a power or data cable problem: check the hub's XT30 power plug and the RS485 data cable (see [Hardware](#hardware)). A low voltage on one hub only points at its power plug.
+**Is every hub connected?** From INIT on, the bottom of the screen lists every hub (Control Hub, Expansion Hub 2). Each line shows whether it is **connected**, the battery voltage it measures, and how many times it **dropped out** during this run. The servo's own hub is marked *<- this servo*. Any warning the SDK has for a hub, such as a reset, shows under it. A hub that dropped out even once means a power or data cable problem: check the hub's XT30 power plug and the RS485 data cable (see [Hardware](#hardware)). A low voltage on one hub only points at its power plug.
 
 ### Flywheel Idle Test
 
@@ -396,12 +396,16 @@ The code finds each part by its **name** in the robot configuration on the Drive
 | Expansion Hub, motors | 1 | `in2` | Motor | Intake motor 2 |
 | Expansion Hub, motors | 2 | `shooter1` | Motor | Flywheel. Its **encoder cable must be plugged into port 2 too**, or the flywheel faults |
 | Expansion Hub, motors | 3 | `in1` | Motor | Intake motor 1 |
-| Servo Hub | 0 | `flower` | Servo | Flower mech |
-| Servo Hub | 1, 2, 3, 4 | `turret1`, `turret2`, `turret3`, `turret4` | Continuous Rotation Servo | Turret servos (port 1 = `turret1`, and so on) |
-| Servo Hub | 5 | `gate` | Servo | Shooter blocker (the gate) |
+| Control Hub, servos | 0 | `gate` | Servo | Shooter blocker (the gate) |
+| Control Hub, servos | 2 | `turret2` | Continuous Rotation Servo | Turret servo |
+| Control Hub, servos | 4 | `turret1` | Continuous Rotation Servo | Turret servo |
+| Expansion Hub, servos | 0 | `flower` | Servo | Flower mech |
+| Expansion Hub, servos | 2 | `turret3` | Continuous Rotation Servo | Turret servo |
+| Expansion Hub, servos | 4 | `turret4` | Continuous Rotation Servo | Turret servo |
 | an I2C port | any | `pinpoint` | goBILDA Pinpoint | Odometry |
 
 - The drive's left side is reversed in code. If a wheel spins the wrong way, the Mecanum AutoTune (see Tuning checklist) finds the right directions.
+- **No Servo Hub any more:** the servos are on the Control Hub and the Expansion Hub. Servo ports 1, 3 and 5 are empty on both hubs. Plug each servo with its **black ground** wire on the **−** pin marked next to the port (the SWYFT servo's light gray wire is signal). Keep the turret servos split between the two hubs: each hub can supply less servo power than the Servo Hub could.
 - If the two intake motors fight each other, flip `IN1_DIRECTION` or `IN2_DIRECTION` in `subsystems/Intake.java`.
 - The turret encoder is read through the back-left drive motor (`Turret.ENCODER_NAME` = `bl`), because a port has only one name. The turret only reads that count. It never resets it or changes the motor, so the drive isn't affected, and the drive motor's own encoder can't be plugged in (the drive uses the Pinpoint instead). The SDK flips a reversed motor's count; the turret code undoes that, so reversing `bl` doesn't change the turret's direction. Port 0 counts fast enough for this encoder (ports 0 and 3 are the fast ones).
 

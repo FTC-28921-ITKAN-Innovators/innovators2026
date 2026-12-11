@@ -137,7 +137,7 @@ public class Turret {
 
     public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
         for (int i = 0; i < servos.length; i++) {
-            servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // Servo Hub ports 1-4
+            servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // turret1, turret2: Control Hub servo ports 4, 2. turret3, turret4: Expansion Hub 2, 4
             servos[i].setDirection(SERVO_DIRECTION);   // same for all four
         }
         // The encoder is plugged into a drive motor's encoder port: read its count, never touch the motor.

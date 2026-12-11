@@ -16,7 +16,7 @@ public class Blocker {
     /** Time for the servo to swing open before the intake starts pushing. */
     public static double OPEN_TIME_SEC = 0.15;
 
-    /** Name in the Driver Station configuration (Servo Hub port 5, the shooter blocker). */
+    /** Name in the Driver Station configuration (Control Hub servo port 0, the shooter blocker). */
     public static final String HARDWARE_NAME = "gate";
 
     private final Servo servo;

@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
  * nothing until a new OpMode starts. So each move makes the SDK send "output on" again, and the
  * hub's real output state is read twice a second and shown on the Driver Station.
  *
- * Hubs: from INIT on, telemetry lists every hub (Control Hub, Expansion Hub, Servo Hub), whether
+ * Hubs: from INIT on, telemetry lists every hub (Control Hub, Expansion Hub), whether
  * it is answering, the battery voltage it measures, and how many times it stopped answering
  * during this run, so a hub that drops out for a moment still shows. The servo's own hub is
  * marked. Any warning the SDK has for a hub (for example that it reset) is shown under it.
@@ -218,7 +218,7 @@ public abstract class ServoTuner extends OpMode {
         sinceHubCheck.reset();
     }
 
-    /** The hub's name in the robot configuration, such as "Servo Hub 3". */
+    /** The hub's name in the robot configuration, such as "Expansion Hub 2". */
     private String hubName(LynxModule hub) {
         Set<String> names = hardwareMap.getNamesOf(hub);
         return names.isEmpty() ? hub.getDeviceName() : names.iterator().next();

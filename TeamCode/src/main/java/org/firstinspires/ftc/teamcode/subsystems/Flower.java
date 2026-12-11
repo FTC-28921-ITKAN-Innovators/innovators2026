@@ -10,7 +10,7 @@ public class Flower {
     public static double POSITION_A = 0.0;   // where it starts
     public static double POSITION_B = 0.6;
 
-    /** Name in the Driver Station configuration (Servo Hub port 0). */
+    /** Name in the Driver Station configuration (Expansion Hub servo port 0). */
     public static final String HARDWARE_NAME = "flower";
 
     private final Servo servo;
