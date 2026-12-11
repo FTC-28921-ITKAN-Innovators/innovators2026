@@ -161,6 +161,18 @@ public class Turret {
         return STRAIGHT_DEG + ENCODER_SIGN * (rawCount() - zeroCount) / TICKS_PER_DEGREE;
     }
 
+    /** The encoder's count, for telemetry (direction-corrected like {@link #angle()}). */
+    public int encoderCount() { return rawCount(); }
+
+    /** Counts moved since the turret was zeroed (straight). */
+    public int countsFromZero() { return rawCount() - zeroCount; }
+
+    /** One line for INIT telemetry: the encoder count, counts from zero and the angle from straight. */
+    public String encoderLine() {
+        return String.format(java.util.Locale.US, "count %d  (%+d from zero)  =  %.1f° from straight (limits %.0f to %.0f)",
+                encoderCount(), countsFromZero(), angle() - STRAIGHT_DEG, MIN_ANGLE, MAX_ANGLE);
+    }
+
     /**
      * The encoder's own count. The SDK flips a motor's count when the motor is set to REVERSE, and
      * Pedro reverses the left drive motors, so undo that: the turret's direction must not change if

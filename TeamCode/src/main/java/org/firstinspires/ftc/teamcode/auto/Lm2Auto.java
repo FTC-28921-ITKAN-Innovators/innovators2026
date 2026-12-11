@@ -158,6 +158,11 @@ public abstract class Lm2Auto extends OpMode {
         FieldConstants.resetRaisedEnds();   // a new match: HIVEs start the way the manual says
         OpModeStorage.lastPose = null;      // an old pose must not leak into TeleOp
 
+        showInit();
+    }
+
+    /** INIT screen, redrawn every INIT loop so the turret encoder reading stays live. */
+    private void showInit() {
         telemetry.addData("Auto", "%s LM2, %d steps, %s", alliance(), steps.size(),
                 fixedShooter() ? "NO TURRET (robot turns to aim)" : "turret tracks the HIVE");
         telemetry.addData("Start here", "x %.1f  y %.1f  heading %.0f°",
@@ -170,12 +175,17 @@ public abstract class Lm2Auto extends OpMode {
         double shooterDeg = fixedShooter() ? HeadingAim.SHOOTER_FACING_DEG : Turret.STRAIGHT_DEG;
         telemetry.addData("Check", "the shooter is %.0f° from the HIVE's centre (should be small)",
                 Math.abs(Math.toDegrees(com.pedropathing.utils.Angle.normalizeSigned(Math.toRadians(toHive - shooterDeg)))));
+        // The servos are off until Start, so the turret can be turned by hand to check the encoder:
+        // left (counterclockwise) must make the angle go UP. Zeroed at INIT, so it must be STRAIGHT now.
+        if (turret != null) telemetry.addData("Turret encoder", turret.encoderLine());
         telemetry.update();
     }
 
     @Override
     public void init_loop() {
+        for (LynxModule hub : hubs) hub.clearBulkCache();   // fresh turret encoder reading during INIT
         if (turretLock != null) turretLock.update();
+        showInit();
     }
 
     @Override

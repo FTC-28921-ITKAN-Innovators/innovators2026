@@ -198,8 +198,7 @@ public abstract class BaseTeleOp extends OpMode {
                     ? "zeroed now: it must be STRAIGHT (out the right side)" : "kept zero from earlier OpMode");
             // The servos are off until Start, so the turret can be turned by hand to check the encoder:
             // left (counterclockwise) must make this go UP; the limits are -90 (clockwise) and +270.
-            telemetry.addData("Turret angle", "%.1f° from straight (limits %.0f to %.0f)",
-                    turret.angle() - Turret.STRAIGHT_DEG, Turret.MIN_ANGLE, Turret.MAX_ANGLE);
+            telemetry.addData("Turret encoder", turret.encoderLine());
         }
         telemetry.update();
     }

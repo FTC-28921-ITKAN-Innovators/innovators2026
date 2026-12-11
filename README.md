@@ -6,7 +6,7 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 >
-> **The turret, blocker and flower mech positions are not tuned yet.** The numbers in the code are guesses, except the blocker: closed is 0.990 (a first reading) and open (0.620) is worked out as 90° clockwise from it, not measured. See step 8 below.
+> **The turret, blocker and flower mech positions are not tuned yet.** The numbers in the code are guesses The blocker is done: closed 0.750, open 0.590, measured on the robot. See step 8 below.
 
 ## What still needs to be done
 
@@ -20,8 +20,8 @@ In order. Each step links to the details.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Tune the mechanism positions: turret, blocker and flower. None of them are tuned yet.**
-   - **Turret:** check that straight (its zero, out the robot's right side, `Turret.STRAIGHT_DEG` = −90°) really is straight, and that the travel limits (`MIN_ANGLE` −90°, `MAX_ANGLE` +270°) match how far the turret can turn before the wiring pulls. During INIT the servos are off, so turn the turret by hand and read *Turret angle* on the Driver Station.
-   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners). The blocker starts at closed 0.990 and open 0.620 (90° clockwise, about 0.370 on a SWYFT servo): press X and Y in the Blocker Servo Tuner to check both.
+   - **Turret:** check that straight (its zero, out the robot's right side, `Turret.STRAIGHT_DEG` = −90°) really is straight, and that the travel limits (`MIN_ANGLE` −90°, `MAX_ANGLE` +270°) match how far the turret can turn before the wiring pulls. During INIT the servos are off, so turn the turret by hand and read *Turret encoder* on the Driver Station (TeleOp or auto): the raw count, counts from zero, and the angle from straight.
+   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners). The blocker is measured: closed 0.750, open 0.590.
 9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
@@ -100,6 +100,20 @@ The shot table is worked out for a raised CELL's mouth. If the CELL in your half
 | Left / right bumper | Turret aim 1° left / right per press (fine steps; the driver's D-pad does 5°) |
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
+
+### Simple TeleOp (drive, intake, flower, blocker)
+
+**Simple TeleOp (robot centric)**, in the *Simple* group, is the most basic one: no flywheel, no turret, no aiming, either alliance. Use it to drive and test the mechs.
+
+| Button (gamepad 1) | What it does |
+| --- | --- |
+| Left stick | Drive, robot-centric (up = the robot's front) |
+| Right stick left / right | Turn |
+| Left trigger (hold) | Intake on |
+| Right trigger (hold) | Blocker open. Let go and it closes |
+| Right bumper | Flower mech up / down |
+
+Its positions are its own, at the top of `teleop/SimpleTeleOp.java`: flower up **0.1** (where it starts) and down **0.620**, blocker closed **0.750** (where it starts) and open **0.590**. The blocker values match `Blocker.java`. The other TeleOps and auto still use the flower values in `Flower.java`. The turret servos get no power here, so the turret is free to turn.
 
 ### Simple shoot TeleOps (no aiming, fixed speed)
 
@@ -485,7 +499,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] Drive motors: each wheel spins forward when the robot drives forward (`pedro/Constants.java`).
 - [ ] Intake motors pull balls in on the left trigger (`subsystems/Intake.java`).
 - [ ] Turret `SERVO_DIRECTION`: positive power turns the turret **left** (counterclockwise from above).
-- [ ] Turret `ENCODER_SIGN` and limits: INIT a turret TeleOp with the turret straight (out the right side). The servos stay off until Start, so turn the turret by hand and watch *Turret angle*: it must go **up** when you turn it left (counterclockwise). If it goes down, set `ENCODER_SIGN` to `-1`. Then check the limits: about **−90** at the clockwise end, about **+270** at the counterclockwise end.
+- [ ] Turret `ENCODER_SIGN` and limits: INIT a turret TeleOp with the turret straight (out the right side). The servos stay off until Start, so turn the turret by hand and watch the angle on the *Turret encoder* line: it must go **up** when you turn it left (counterclockwise). If it goes down, set `ENCODER_SIGN` to `-1`. Then check the limits: about **−90** at the clockwise end, about **+270** at the counterclockwise end.
 - [ ] Flywheel `DIRECTION` shoots the right way.
 
 **2. Pedro Pathing (AutoTune)**
@@ -518,7 +532,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - `BANG_BELOW_RPM` (150): hold A and watch the top speed. If it goes past the top of the band, try a little higher or lower: overshoot can come from stopping full power too late (raise it) or from the I part building up on a slow way in (lower it, or lower `KI_VOLTS_PER_RPM_SEC`). If the wheel crawls up the last 100 rpm, lower it.
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
-- [ ] `Blocker.java`: check `CLOSED_POS` (0.990) and `OPEN_POS` (0.620, worked out as 90° clockwise) with the [Blocker Servo Tuner](#flower-and-blocker-servo-tuners).
+- [x] `Blocker.java`: `CLOSED_POS` 0.750 and `OPEN_POS` 0.590, measured on the robot.
 - [ ] `Flower.java`: `POSITION_A` and `POSITION_B`, with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners).
 
 **5. Field** (`FieldConstants.java`)
@@ -541,7 +555,8 @@ teamcode/
 │   ├── BlueFieldCentricTeleOp.java
 │   ├── BlueRobotCentricTeleOp.java
 │   ├── RedFieldCentricTeleOp.java
-│   └── RedRobotCentricTeleOp.java
+│   ├── RedRobotCentricTeleOp.java
+│   └── SimpleTeleOp.java         drive, intake, flower, blocker only (no flywheel, no turret)
 ├── subsystems/
 │   ├── Turret.java               auto-aim, wrap-around, fault protection
 │   ├── Flywheel.java             velocity control, D-pad speed adjust
