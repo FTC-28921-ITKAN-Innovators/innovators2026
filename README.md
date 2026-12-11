@@ -305,6 +305,8 @@ How to use it:
 
 **If the servo goes limp** (you can turn it by hand, and it's silent): look at *Port output (read from the hub)* on the Driver Station. If it says **OFF**, the hub has turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to turn it back on where it is. Every move turns the output back on. If it goes off again straight away, the position is still against the stop: move further away, or fit the horn again as above. If it says **ON** but the servo is still limp, check the cable and the configuration.
 
+**Is every hub connected?** From INIT on, the bottom of the screen lists every hub (Control Hub, Expansion Hub 2, Servo Hub 3). Each line shows whether it is **connected**, the battery voltage it measures, and how many times it **dropped out** during this run. The servo's own hub is marked *<- this servo*. Any warning the SDK has for a hub, such as a reset, shows under it. A hub that dropped out even once means a power or data cable problem: check the hub's XT30 power plug and the RS485 data cable (see [Hardware](#hardware)). A low voltage on one hub only points at its power plug.
+
 ### Flywheel Idle Test
 
 Should the flywheel idle (spin slowly between shots), and how fast? There are three choices:

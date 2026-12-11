@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.test;
 
+import com.qualcomm.hardware.lynx.LynxController;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.lynx.LynxServoController;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.PwmControl;
@@ -7,7 +9,13 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.ServoController;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.robotcore.external.navigation.VoltageUnit;
+
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Finds the two positions of a two-position servo (the flower mech, the shooter blocker).
@@ -35,6 +43,11 @@ import java.util.Locale;
  * after the servo stalls against a hard stop), the servo goes limp and later positions do
  * nothing until a new OpMode starts. So each move makes the SDK send "output on" again, and the
  * hub's real output state is read twice a second and shown on the Driver Station.
+ *
+ * Hubs: from INIT on, telemetry lists every hub (Control Hub, Expansion Hub, Servo Hub), whether
+ * it is answering, the battery voltage it measures, and how many times it stopped answering
+ * during this run, so a hub that drops out for a moment still shows. The servo's own hub is
+ * marked. Any warning the SDK has for a hub (for example that it reset) is shown under it.
  */
 public abstract class ServoTuner extends OpMode {
 
@@ -46,8 +59,16 @@ public abstract class ServoTuner extends OpMode {
     public static double START_POSITION = 0.5;
     /** How often the hub's real output state is read, seconds (each read is one message to the hub). */
     public static double OUTPUT_CHECK_SEC = 0.5;
+    /** How often every hub is checked, seconds (one voltage read per hub, which also tests the link). */
+    public static double HUB_CHECK_SEC = 0.5;
 
     private Servo servo;
+    private List<LynxModule> hubs;
+    private boolean[] hubDown;     // not answering at the last check
+    private int[] hubDrops;        // times it went from answering to not answering
+    private double[] hubVolts;     // battery voltage the hub measured at its last good check
+    private int servoHubAddress = -1;   // module address of the servo's hub, -1 if unknown
+    private final ElapsedTime sinceHubCheck = new ElapsedTime();
     private double position = Double.NaN;   // NaN until the first command: the servo is off
     private int lastGoTo = 0;   // 1 or 2 when the servo is at that saved position, else 0
     private final ElapsedTime sinceOutputCheck = new ElapsedTime();
@@ -71,9 +92,23 @@ public abstract class ServoTuner extends OpMode {
     public void init() {
         // No position is sent here: servos must not move during INIT.
         servo = hardwareMap.get(Servo.class, hardwareName());
+        hubs = hardwareMap.getAll(LynxModule.class);
+        hubDown = new boolean[hubs.size()];
+        hubDrops = new int[hubs.size()];
+        hubVolts = new double[hubs.size()];
+        // The connection info reads like "... module 3; port 0": the number is the hub's address
+        Matcher m = Pattern.compile("module\\s*(\\d+)").matcher(String.valueOf(servo.getConnectionInfo()));
+        if (m.find()) servoHubAddress = Integer.parseInt(m.group(1));
+        checkHubs();
         telemetry.addLine(mechName() + " servo tuner. The servo stays still at Start: press X or Y to go to a "
                 + "saved position, or a D-pad button to start from the middle.");
         showSaved();
+    }
+
+    @Override
+    public void init_loop() {
+        telemetry.addLine(mechName() + " servo tuner. Press Start when the hubs below are all connected.");
+        showHubs();
     }
 
     @Override
@@ -135,6 +170,58 @@ public abstract class ServoTuner extends OpMode {
         telemetry.addLine("X / Y go to position 1 / 2, A flips between them. LB / RB saves here as 1 / 2. "
                 + "B turns the output back on.");
         showSaved();
+        showHubs();
+    }
+
+    /** Checks every hub (at most every HUB_CHECK_SEC) and shows the result. */
+    private void showHubs() {
+        if (sinceHubCheck.seconds() >= HUB_CHECK_SEC) checkHubs();
+        telemetry.addLine();
+        telemetry.addLine("Hubs (checked twice a second):");
+        if (hubs.isEmpty()) telemetry.addLine("  no hubs found in the configuration");
+        boolean servoHubListed = false;
+        for (int i = 0; i < hubs.size(); i++) {
+            LynxModule hub = hubs.get(i);
+            boolean servos = hub.getModuleAddress() == servoHubAddress;
+            servoHubListed |= servos;
+            String state = hubDown[i] ? "NOT CONNECTED" : String.format(Locale.US, "connected, %.1f V", hubVolts[i]);
+            String drops = hubDrops[i] == 0 ? "" : String.format(Locale.US, ", dropped out %d time%s",
+                    hubDrops[i], hubDrops[i] == 1 ? "" : "s");
+            telemetry.addLine(String.format(Locale.US, "  %s (address %d): %s%s%s", hubName(hub),
+                    hub.getModuleAddress(), state, drops, servos ? "  <- this servo" : ""));
+            for (String warning : hub.getGlobalWarnings()) telemetry.addLine("    ! " + warning);
+        }
+        ServoController controller = servo.getController();
+        if (controller instanceof LynxController) {
+            LynxController lynx = (LynxController) controller;
+            telemetry.addLine(String.format(Locale.US, "  %s servo controller: %s, %s", mechName(),
+                    lynx.getHealthStatus(), lynx.getArmingState()));
+        }
+        if (!servoHubListed) {
+            telemetry.addLine("  This servo's hub isn't in the list above (" + servo.getConnectionInfo() + ")");
+        }
+    }
+
+    private void checkHubs() {
+        for (int i = 0; i < hubs.size(); i++) {
+            LynxModule hub = hubs.get(i);
+            boolean down = hub.isNotResponding();
+            if (!down) {
+                // A read the hub has to answer: if it doesn't, the SDK marks it not responding
+                double volts = hub.getInputVoltage(VoltageUnit.VOLTS);
+                down = hub.isNotResponding();
+                if (!down) hubVolts[i] = volts;
+            }
+            if (down && !hubDown[i]) hubDrops[i]++;
+            hubDown[i] = down;
+        }
+        sinceHubCheck.reset();
+    }
+
+    /** The hub's name in the robot configuration, such as "Servo Hub 3". */
+    private String hubName(LynxModule hub) {
+        Set<String> names = hardwareMap.getNamesOf(hub);
+        return names.isEmpty() ? hub.getDeviceName() : names.iterator().next();
     }
 
     private void showSaved() {
