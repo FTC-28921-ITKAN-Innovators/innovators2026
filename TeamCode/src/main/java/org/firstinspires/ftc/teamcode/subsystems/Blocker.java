@@ -10,9 +10,16 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  */
 public class Blocker {
 
-    // TODO: find these with the Blocker Servo Tuner (Test group)
-    public static double CLOSED_POS = 0.0;
-    public static double OPEN_POS = 0.5;
+    /** Closed: 0.990, the team's first reading. Check it with the Blocker Servo Tuner (Test group). */
+    public static double CLOSED_POS = 0.990;
+    /**
+     * Open: 90° clockwise from closed. Worked out, not measured yet: the hub sends 600-2400 µs for
+     * positions 0 to 1, and a SWYFT servo turns 270° over 500-2500 µs, so 0 to 1 is about 243° and
+     * 90° is 0.370. From 0.990 it can only go down, so 0.990 - 0.370 = 0.620. Check it with the
+     * tuner (Y). If lowering the number turns it counterclockwise instead, 90° clockwise from
+     * 0.990 is out of reach: refit the horn (README, servo tuners) and find both again.
+     */
+    public static double OPEN_POS = 0.620;
     /** Time for the servo to swing open before the intake starts pushing. */
     public static double OPEN_TIME_SEC = 0.15;
 

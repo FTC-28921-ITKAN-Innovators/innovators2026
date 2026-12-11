@@ -6,7 +6,7 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 >
-> **The turret, blocker and flower mech positions are not tuned yet.** The numbers in the code are guesses. See step 8 below.
+> **The turret, blocker and flower mech positions are not tuned yet.** The numbers in the code are guesses, except the blocker: closed is 0.990 (a first reading) and open (0.620) is worked out as 90° clockwise from it, not measured. See step 8 below.
 
 ## What still needs to be done
 
@@ -21,7 +21,7 @@ In order. Each step links to the details.
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Tune the mechanism positions: turret, blocker and flower. None of them are tuned yet.**
    - **Turret:** check that straight (its zero, out the robot's right side, `Turret.STRAIGHT_DEG` = −90°) really is straight, and that the travel limits (`MIN_ANGLE` −90°, `MAX_ANGLE` +270°) match how far the turret can turn before the wiring pulls. During INIT the servos are off, so turn the turret by hand and read *Turret angle* on the Driver Station.
-   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners).
+   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners). The blocker starts at closed 0.990 and open 0.620 (90° clockwise, about 0.370 on a SWYFT servo): press X and Y in the Blocker Servo Tuner to check both.
 9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
@@ -288,7 +288,7 @@ The servo doesn't move during INIT or at Start, because the positions in the cod
 | X / Y | Go to position 1 / position 2 |
 | A | Flip between the two positions, like the robot does |
 | Left / right bumper | Save where the servo is now as position 1 / position 2 (this never moves the servo) |
-| B | Turn the servo's output back on where it is, if the hub turned it off (see below) |
+| B | Send the position again: turns the servo's output back on if the hub turned it off (see below) |
 
 **Fitting the horn (do this first, or whenever the mech has been taken off the servo):**
 1. Take the horn (the arm on the servo's shaft) off, so the servo can turn freely.
@@ -301,11 +301,11 @@ How to use it:
 1. Press a D-pad button to start from the middle. Move the servo until the mech sits where you want it. Don't leave it pushing hard against a hard stop: back off 0.01 or so, or the servo strains and gets hot.
 2. Press the left bumper (position 1) or the right bumper (position 2) to save it. Do the same for the other position.
 3. Press A a few times to check both positions.
-4. Copy the two lines shown on the Driver Station into the Java file it names. Saved values are used by every OpMode, so you can try them in TeleOp straight away. They are lost when the robot is powered off or new code is installed (*Restart Robot* on the Driver Station keeps them).
+4. Copy the two saved numbers into the Java file (`subsystems/Flower.java` or `subsystems/Blocker.java`). Saved values are used by every OpMode, so you can try them in TeleOp straight away. They are lost when the robot is powered off or new code is installed (*Restart Robot* on the Driver Station keeps them).
 
-**If the servo goes limp** (you can turn it by hand, and it's silent): look at *Port output (read from the hub)* on the Driver Station. If it says **OFF**, the hub has turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to turn it back on where it is. Every move turns the output back on. If it goes off again straight away, the position is still against the stop: move further away, or fit the horn again as above. If it says **ON** but the servo is still limp, check the cable and the configuration.
+**What the screen shows:** only three numbers: where the servo is now (`-` until the first press) and the two saved positions, by their names in the Java file.
 
-**Is every hub connected?** From INIT on, the bottom of the screen lists every hub (Control Hub, Expansion Hub 2). Each line shows whether it is **connected**, the battery voltage it measures, and how many times it **dropped out** during this run. The servo's own hub is marked *<- this servo*. Any warning the SDK has for a hub, such as a reset, shows under it. A hub that dropped out even once means a power or data cable problem: check the hub's XT30 power plug and the RS485 data cable (see [Hardware](#hardware)). A low voltage on one hub only points at its power plug.
+**If the servo goes limp** (you can turn it by hand, and it's silent): the hub may have turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to send the position again. Every move turns the output back on. If a held trigger makes the D-pad seem to do nothing, that's the tiny 0.001 steps: let go of the triggers.
 
 ### Flywheel Idle Test
 
@@ -518,7 +518,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - `BANG_BELOW_RPM` (150): hold A and watch the top speed. If it goes past the top of the band, try a little higher or lower: overshoot can come from stopping full power too late (raise it) or from the I part building up on a slow way in (lower it, or lower `KI_VOLTS_PER_RPM_SEC`). If the wheel crawls up the last 100 rpm, lower it.
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
-- [ ] `Blocker.java`: `CLOSED_POS` and `OPEN_POS`, with the [Blocker Servo Tuner](#flower-and-blocker-servo-tuners).
+- [ ] `Blocker.java`: check `CLOSED_POS` (0.990) and `OPEN_POS` (0.620, worked out as 90° clockwise) with the [Blocker Servo Tuner](#flower-and-blocker-servo-tuners).
 - [ ] `Flower.java`: `POSITION_A` and `POSITION_B`, with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners).
 
 **5. Field** (`FieldConstants.java`)
