@@ -449,9 +449,10 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addLine();
         boolean shootHeld = gamepad1.right_trigger > TRIGGER_PRESSED;
-        telemetry.addData("Flywheel", "%s%s  adjust %+.0f  target %.0f / actual %.0f RPM  power %.0f%%%s",
+        telemetry.addData("Flywheel", "%s%s  adjust %+.0f  target %.0f / actual %.0f RPM  (%.0f ticks/s)  power %.0f%%%s",
                 flywheel.enabled() ? "ON" : "off", flywheel.enabled() && !shootHeld ? " (idle)" : "",
-                flywheel.rpmOffset(), flywheel.targetRpm(), flywheel.currentRpm(), flywheel.power() * 100.0,
+                flywheel.rpmOffset(), flywheel.targetRpm(), flywheel.currentRpm(),
+                flywheel.currentTicksPerSec(), flywheel.power() * 100.0,
                 shootHeld && (simpleShoot() ? flywheel.atSpeed()
                         : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm))
                         ? "  AT SPEED" : "");

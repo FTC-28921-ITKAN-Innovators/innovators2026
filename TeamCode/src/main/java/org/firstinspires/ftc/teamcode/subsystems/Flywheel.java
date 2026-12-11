@@ -13,19 +13,34 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 /**
  * Flywheel on a SWYFT 1:1 motor (6000 RPM free, 28 encoder ticks per rev).
  *
- * Speed control (CONTROL), worked out in this code every loop:
- *  - HYBRID (default): the best of bang-bang and PIDF.
+ * Speed control (CONTROL):
+ *  - BANG_BANG (in use): one fixed speed, FIXED_TICKS_PER_SEC (1300 ticks/s, about 2786 rpm), from
+ *    Start to the end of the match, in every TeleOp and auto. Full power while the wheel is slower
+ *    than that, motor off (coasting) while it is faster. The shot table's speed, the idle speed and
+ *    the D-pad adjustment are all ignored; feeding waits until the wheel is within
+ *    READY_TOLERANCE_RPM of the fixed speed.
+ *  - HUB_PIDF: the hub's built-in velocity PIDF, run by the hub itself.
+ *  - HYBRID (not tuned yet), worked out in this code every loop: the best of bang-bang and PIDF.
  *      - More than BANG_BELOW_RPM under the target: full power, the fastest way back up after a shot.
  *      - Near the target: feedforward + PI. Power = (KS + KV x target + KP x error + I) / battery volts.
  *        Dividing by the battery voltage keeps the speed the same as the battery runs down.
  *      - More than COAST_ABOVE_RPM over the target: motor off, the wheel coasts down. Power never
  *        goes below 0, so the motor never drives the wheel backwards.
- *  - HUB_PIDF: the hub's built-in velocity PIDF (the old way), kept as a fallback.
  */
 public class Flywheel {
 
-    public enum Control { HYBRID, HUB_PIDF }
-    public static Control CONTROL = Control.HYBRID;
+    public enum Control { BANG_BANG, HYBRID, HUB_PIDF }
+    /**
+     * BANG_BANG at one fixed speed: the team asked for it. (The untuned HYBRID made the motor surge
+     * on and off with two different motors.) HYBRID or HUB_PIDF go back to the shot table's speeds.
+     */
+    public static Control CONTROL = Control.BANG_BANG;
+
+    /**
+     * BANG_BANG only: the one speed the wheel holds all match, in encoder ticks per second (what
+     * motor.getVelocity() returns). 1300 ticks/s x 60 / 28 ticks per rev = about 2786 rpm.
+     */
+    public static double FIXED_TICKS_PER_SEC = 1300.0;
 
     // ---- HYBRID control. Placeholders: tune with the Flywheel Idle Test (hold A) ----
     /** Full power while the wheel is more than this many rpm under the target. */
@@ -173,6 +188,8 @@ public class Flywheel {
     }
 
     private void run(double wantedRpm) {
+        // BANG_BANG: every speed asked for (shot, idle) becomes the fixed one. 0 still coasts.
+        if (CONTROL == Control.BANG_BANG && wantedRpm > 0.0) wantedRpm = fixedRpm();
         if (!enabled || encoderFault) {
             targetRpm = 0.0;   // turned off, or the encoder failed: coast
         } else {
@@ -192,7 +209,11 @@ public class Flywheel {
             hybrid.reset();   // fresh start, or the control was switched (e.g. from the Dashboard)
             lastControl = CONTROL;
         }
-        if (CONTROL == Control.HUB_PIDF) {
+        if (CONTROL == Control.BANG_BANG) {
+            leaveVelocityMode();
+            // Full power while slower than the fixed speed, off (coast) while faster
+            setPower(bangBangPower(motor.getVelocity(), FIXED_TICKS_PER_SEC));
+        } else if (CONTROL == Control.HUB_PIDF) {
             if (!velocityControl) {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
                 velocityControl = true;
@@ -216,6 +237,20 @@ public class Flywheel {
             coast();
         }
     }
+
+    /** The BANG_BANG control law, with no hardware: full power below the target speed, else off. */
+    public static double bangBangPower(double ticksPerSec, double targetTicksPerSec) {
+        if (Double.isNaN(ticksPerSec) || !(targetTicksPerSec > 0.0)) return 0.0;
+        return ticksPerSec < targetTicksPerSec ? 1.0 : 0.0;
+    }
+
+    /** FIXED_TICKS_PER_SEC as flywheel rpm (about 2786). */
+    public static double fixedRpm() {
+        return FIXED_TICKS_PER_SEC * 60.0 / TICKS_PER_REV * GEAR_RATIO;
+    }
+
+    /** Flywheel speed in encoder ticks per second, for telemetry. */
+    public double currentTicksPerSec() { return motor.getVelocity(); }
 
     /**
      * The HYBRID control law, with no hardware (so it can be tested on a laptop).
@@ -344,6 +379,7 @@ public class Flywheel {
      * it is there to correct the model, so the band follows it.
      */
     public boolean inWindow(double minRpm, double maxRpm) {
+        if (CONTROL == Control.BANG_BANG) return atSpeed();   // one fixed speed, not the shot's band
         if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return false;
         double rpm = currentRpm();
         return rpm >= minRpm + rpmOffset + WINDOW_MARGIN_RPM && rpm <= maxRpm + rpmOffset - WINDOW_MARGIN_RPM;
@@ -354,6 +390,11 @@ public class Flywheel {
      * shot, or is still slowing down after the robot moved closer), or there is no band.
      */
     public boolean outsideWindow(double minRpm, double maxRpm) {
+        if (CONTROL == Control.BANG_BANG) {
+            // Feeding stops only once it is twice the tolerance away, so it doesn't flicker
+            return !enabled || encoderFault
+                    || Math.abs(currentRpm() - targetRpm) > 2 * READY_TOLERANCE_RPM;
+        }
         if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return true;
         double rpm = currentRpm();
         return rpm < minRpm + rpmOffset || rpm > maxRpm + rpmOffset;

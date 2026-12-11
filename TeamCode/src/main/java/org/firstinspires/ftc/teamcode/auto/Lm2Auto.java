@@ -255,8 +255,8 @@ public abstract class Lm2Auto extends OpMode {
         telemetry.addData("Aiming at", "%s HIVE, %s CELL  (%s)", alliance(),
                 aimEnds.get(Math.max(0, index)) == FieldConstants.End.HIGH_Y ? "TOP" : "BOTTOM",
                 shot.valid ? String.format("%.0f in", shot.distanceIn) : shot.problem);
-        telemetry.addData("Flywheel", "target %.0f / actual %.0f RPM%s%s",
-                flywheel.targetRpm(), flywheel.currentRpm(),
+        telemetry.addData("Flywheel", "target %.0f / actual %.0f RPM  (%.0f ticks/s)%s%s",
+                flywheel.targetRpm(), flywheel.currentRpm(), flywheel.currentTicksPerSec(),
                 shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm) ? "  IN SCORING BAND" : "",
                 flywheel.encoderFault() ? "  !! OFF: encoder fault" : "");
         if (turret != null) {

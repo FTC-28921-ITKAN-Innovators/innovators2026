@@ -157,7 +157,16 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### How the flywheel holds its speed
 
-The flywheel uses a **hybrid** controller (`subsystems/Flywheel.java`), worked out in the robot code every loop. It takes the good parts of bang-bang and PIDF:
+**In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1300 ticks per second** (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **2786 rpm**). The rule is as simple as it gets:
+
+- slower than 1300 ticks/s: **full power**;
+- faster: **motor off**, the wheel coasts.
+
+The shot table's speed, the 2500 rpm idle and the D-pad speed adjustment are all ignored. The robot feeds once the wheel is within 100 rpm (`READY_TOLERANCE_RPM`) of 2786 rpm, and stops feeding if it gets more than 200 rpm away. In a laptop simulation (4 steel flywheels) it reaches the speed in about 1.4 s, then stays about 0 to 60 rpm above it with 30 ms loops (up to about 160 rpm above with slow 60 ms loops). The motor sounds like it pulses: that is normal for bang-bang. The Flywheel line on the Driver Station shows the speed in rpm and in ticks/s. A still turns the flywheel off and on.
+
+To go back to the shot table's speeds, set `CONTROL = HUB_PIDF` (the hub's own speed control) or `CONTROL = HYBRID` (below; it made the motor surge on and off on the robot because its numbers aren't tuned yet).
+
+The **hybrid** controller (`CONTROL = HYBRID`) is worked out in the robot code every loop. It takes the good parts of bang-bang and PIDF:
 
 | Wheel speed | Motor power |
 | --- | --- |
@@ -175,7 +184,7 @@ The shooter spins **4 SWYFT 72 mm steel flywheels**: about 5200 g·cm² of spinn
 - loses only about 40 rpm per ball, so it stays in the band through 3 quick shots;
 - does the same on a 12.0 V and a 13.0 V battery.
 
-All the numbers are placeholders until tuned on the robot (see the [Tuning checklist](#tuning-checklist)). Set `CONTROL = HUB_PIDF` to go back to the hub's own PIDF. TeleOp telemetry shows the motor power as a percentage.
+All the hybrid's numbers are placeholders until tuned on the robot (see the [Tuning checklist](#tuning-checklist)). TeleOp telemetry shows the motor power as a percentage in hybrid mode only.
 
 ### How shots are worked out
 
