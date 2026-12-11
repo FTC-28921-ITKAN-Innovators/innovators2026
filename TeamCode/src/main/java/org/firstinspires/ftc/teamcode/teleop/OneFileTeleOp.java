@@ -23,9 +23,9 @@ import com.qualcomm.robotcore.hardware.Servo;
 @TeleOp(name = "One File TeleOp", group = "Simple")
 public class OneFileTeleOp extends OpMode {
 
-    // Flywheel: 3000 rpm, 28 ticks per motor turn, 1:1 to the wheel -> 3000 * 28 / 60 = 1400 ticks/s
-    static final double TARGET_TPS = 1400;
-    static final double READY_TPS = 1350;       // "at speed" from here up (about 100 rpm under)
+    // Flywheel: 1300 ticks/s (about 2786 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
+    static final double TARGET_TPS = 1300;
+    static final double READY_TPS = 1250;       // "at speed" from here up (about 100 rpm under)
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;
@@ -65,7 +65,7 @@ public class OneFileTeleOp extends OpMode {
 
         // Flywheel, same as Flywheel.java
         shooter = hardwareMap.get(DcMotorEx.class, "shooter1");
-        shooter.setDirection(DcMotorSimple.Direction.FORWARD);
+        shooter.setDirection(DcMotorSimple.Direction.REVERSE);
         shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
