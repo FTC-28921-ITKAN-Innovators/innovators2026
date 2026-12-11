@@ -24,16 +24,12 @@ import java.util.Locale;
  *   Right trigger       HOLD: blocker open (let go: closed)
  *   Right bumper        flower mech up / down
  *
- * The flower and blocker positions are this OpMode's own, below. The other TeleOps and auto
- * still use the ones in Flower.java and Blocker.java.
+ * The flower and blocker positions come from Flower.java and Blocker.java, the same as every
+ * other TeleOp and auto: change them there.
  */
 @TeleOp(name = "Simple TeleOp (robot centric)", group = "Simple")
 public class SimpleTeleOp extends OpMode {
 
-    public static double FLOWER_UP = 0.1;      // where it starts
-    public static double FLOWER_DOWN = 0.620;
-    public static double BLOCKER_CLOSED = 0.750;  // where it starts
-    public static double BLOCKER_OPEN = 0.590;
 
     private static final double TURN_SCALE = 0.75;
     private static final double STICK_DEADZONE = 0.05;
@@ -60,8 +56,8 @@ public class SimpleTeleOp extends OpMode {
     @Override
     public void start() {
         // Servos get their first position here, not during INIT
-        flower.setPosition(FLOWER_UP);
-        blocker.setPosition(BLOCKER_CLOSED);
+        flower.setPosition(Flower.POSITION_A);   // up
+        blocker.setPosition(Blocker.CLOSED_POS);
         follower.update();
     }
 
@@ -82,20 +78,20 @@ public class SimpleTeleOp extends OpMode {
         boolean open = gamepad1.right_trigger > TRIGGER_PRESSED;
         if (open != blockerOpen) {
             blockerOpen = open;
-            blocker.setPosition(open ? BLOCKER_OPEN : BLOCKER_CLOSED);
+            blocker.setPosition(open ? Blocker.OPEN_POS : Blocker.CLOSED_POS);
         }
 
         // Flower: the right bumper flips it
         if (gamepad1.rightBumperWasPressed()) {
             flowerDown = !flowerDown;
-            flower.setPosition(flowerDown ? FLOWER_DOWN : FLOWER_UP);
+            flower.setPosition(flowerDown ? Flower.POSITION_B : Flower.POSITION_A);
         }
 
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
-                blockerOpen ? "OPEN" : "closed", blockerOpen ? BLOCKER_OPEN : BLOCKER_CLOSED));
+                blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
         telemetry.addData("Flower", String.format(Locale.US, "%s (%.3f)",
-                flowerDown ? "DOWN" : "up", flowerDown ? FLOWER_DOWN : FLOWER_UP));
+                flowerDown ? "DOWN" : "up", flowerDown ? Flower.POSITION_B : Flower.POSITION_A));
     }
 
     @Override

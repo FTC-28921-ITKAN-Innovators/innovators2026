@@ -6,9 +6,9 @@ import com.qualcomm.robotcore.hardware.Servo;
 /** SWYFT servo on the flower mech: one button flips it between two positions. */
 public class Flower {
 
-    // TODO: find these with the Flower Servo Tuner (Test group)
-    public static double POSITION_A = 0.0;   // where it starts
-    public static double POSITION_B = 0.6;
+    /** Up and down, set by the team. Fine-tune with the Flower Servo Tuner (Test group). */
+    public static double POSITION_A = 0.1;     // up, where it starts
+    public static double POSITION_B = 0.620;   // down
 
     /** Name in the Driver Station configuration (Expansion Hub servo port 0). */
     public static final String HARDWARE_NAME = "flower";
