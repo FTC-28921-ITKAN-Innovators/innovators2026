@@ -58,7 +58,11 @@ public class Flywheel {
     /** The power is sent again this often even if it hasn't changed, seconds (in case a hub reset). */
     public static double RESEND_SEC = 0.5;
 
-    public static DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD; // TODO: check spin direction
+    /**
+     * REVERSE: the team saw FORWARD spin the wheel the wrong way on the robot. The SDK flips the
+     * encoder reading with the direction, so the speed still reads positive when shooting.
+     */
+    public static DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.REVERSE;
     public static double TICKS_PER_REV = 28.0;
     public static double GEAR_RATIO = 1.0;           // flywheel turns per motor turn: direct 1:1
     public static double MAX_MOTOR_RPM = 6000.0;

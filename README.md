@@ -500,7 +500,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] Intake motors pull balls in on the left trigger (`subsystems/Intake.java`).
 - [ ] Turret `SERVO_DIRECTION`: positive power turns the turret **left** (counterclockwise from above).
 - [ ] Turret `ENCODER_SIGN` and limits: INIT a turret TeleOp with the turret straight (out the right side). The servos stay off until Start, so turn the turret by hand and watch the angle on the *Turret encoder* line: it must go **up** when you turn it left (counterclockwise). If it goes down, set `ENCODER_SIGN` to `-1`. Then check the limits: about **−90** at the clockwise end, about **+270** at the counterclockwise end.
-- [ ] Flywheel `DIRECTION` shoots the right way.
+- [x] Flywheel `DIRECTION`: `REVERSE` (FORWARD spun the wheel the wrong way). Check it shoots the right way.
 
 **2. Pedro Pathing (AutoTune)**
 - Connect to the robot's Wi-Fi, open `http://192.168.43.1:10158`, and run the tuners. See the [Pedro docs](https://pedropathing.com/docs/pathing/installation).
