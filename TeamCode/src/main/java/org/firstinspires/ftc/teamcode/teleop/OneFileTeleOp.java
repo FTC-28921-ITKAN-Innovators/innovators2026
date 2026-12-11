@@ -94,7 +94,7 @@ public class OneFileTeleOp extends OpMode {
         double speed = shooter.getVelocity();
         boolean shooting = gamepad1.a;
         if (shooting) {
-            shooter.setPower(speed < TARGET_TPS ? 1.0 : 0.0);   // bang-bang
+            shooter.setPower(speed < TARGET_TPS ? 0.5 : 0.0);   // bang-bang
             if (speed >= READY_TPS) feeding = true;             // at speed: start feeding
         } else {
             shooter.setPower(0.0);
