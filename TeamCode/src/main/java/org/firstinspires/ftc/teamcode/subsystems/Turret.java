@@ -53,8 +53,9 @@ public class Turret {
     /**
      * One direction for ALL four servos, so they always spin the same way and never fight.
      * Flip it if positive power turns the turret RIGHT instead of LEFT.
+     * REVERSE: the team saw FORWARD turn the turret the wrong way on the robot.
      */
-    public static DcMotorSimple.Direction SERVO_DIRECTION = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction SERVO_DIRECTION = DcMotorSimple.Direction.REVERSE;
 
     /**
      * Where the turret points when it's straight (its zero, where it starts in auto), degrees from the robot's front,

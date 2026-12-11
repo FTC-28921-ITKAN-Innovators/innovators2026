@@ -498,7 +498,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 - [ ] Driver Station config names match the table above.
 - [ ] Drive motors: each wheel spins forward when the robot drives forward (`pedro/Constants.java`).
 - [ ] Intake motors pull balls in on the left trigger (`subsystems/Intake.java`).
-- [ ] Turret `SERVO_DIRECTION`: positive power turns the turret **left** (counterclockwise from above).
+- [x] Turret `SERVO_DIRECTION`: `REVERSE` (FORWARD turned it the wrong way). Positive power must turn the turret **left** (counterclockwise from above). Limits −90 / +270 confirmed by the team.
 - [ ] Turret `ENCODER_SIGN` and limits: INIT a turret TeleOp with the turret straight (out the right side). The servos stay off until Start, so turn the turret by hand and watch the angle on the *Turret encoder* line: it must go **up** when you turn it left (counterclockwise). If it goes down, set `ENCODER_SIGN` to `-1`. Then check the limits: about **−90** at the clockwise end, about **+270** at the counterclockwise end.
 - [x] Flywheel `DIRECTION`: `REVERSE` (FORWARD spun the wheel the wrong way). Check it shoots the right way.
 
