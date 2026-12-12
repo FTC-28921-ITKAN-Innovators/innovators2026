@@ -23,9 +23,9 @@ import com.qualcomm.robotcore.hardware.Servo;
 @TeleOp(name = "One File TeleOp", group = "Simple")
 public class OneFileTeleOp extends OpMode {
 
-    // Flywheel: 1450 ticks/s (about 3107 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
-    static final double TARGET_TPS = 1450;
-    static final double READY_TPS = 1400;       // "at speed" from here up (about 100 rpm under)
+    // Flywheel: 1400 ticks/s (about 3000 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
+    static final double TARGET_TPS = 1400;
+    static final double READY_TPS = 1350;       // "at speed" from here up (about 100 rpm under)
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;
@@ -33,6 +33,7 @@ public class OneFileTeleOp extends OpMode {
 
     static final double INTAKE_POWER = 1.0;
     static final double OUTTAKE_POWER = -0.8;
+    static final double FEED_POWER = 0.6;       // intake speed while shooting (slower than INTAKE_POWER)
 
     DcMotor fl, bl, fr, br, in1, in2;
     DcMotorEx shooter;
@@ -105,7 +106,7 @@ public class OneFileTeleOp extends OpMode {
         double intakePower;
         if (feeding) {
             blocker.setPosition(BLOCKER_OPEN);
-            intakePower = INTAKE_POWER;
+            intakePower = FEED_POWER;
         } else {
             blocker.setPosition(BLOCKER_CLOSED);
             if (gamepad1.right_trigger > 0.5) intakePower = INTAKE_POWER;
