@@ -28,6 +28,7 @@ import java.util.Locale;
  *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1000 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel switches off (no idle).
+ *   Left bumper (L1)    HOLD: ramp the flywheel up to the shoot speed, gate shut, no feeding (so the shot is ready)
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
  *   A                   RESTART the flywheel after it shut itself off (encoder fault), no robot restart needed
  *   Y                   flower mech up / down
@@ -140,11 +141,15 @@ public class SimpleFieldCentricTeleOp extends OpMode {
 
         // Shooter: hold the right bumper. The flywheel spins up to the shoot speed; once it is at speed,
         // feed until the bumper is let go. Not shooting: the flywheel is off (no idle).
+        // Left bumper (L1): RAMP UP only. The flywheel spins to the shoot speed with the gate shut, so the
+        // shot is ready when the right bumper is pressed.
         boolean shooting = gamepad1.right_bumper;
-        if (shooting) {
+        boolean ramping = gamepad1.left_bumper && !shooting;
+        if (shooting || ramping) {
             Flywheel.FIXED_TICKS_PER_SEC = shootTps;
             flywheel.update(Flywheel.SIMPLE_SHOOT_RPM);   // bang-bang turns this into the fixed speed
-            if (flywheel.atSpeed()) feeding = true;
+            if (shooting && flywheel.atSpeed()) feeding = true;
+            if (ramping) feeding = false;
         } else {
             flywheel.update(0.0);   // no idle: the flywheel coasts to a stop
             feeding = false;
@@ -182,7 +187,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
         telemetry.addData("Drive", "FIELD-centric: stick up = the intake side at the last reset (Options)");
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
-                flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "off");
+                flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : ramping ? "RAMPING (L1)" : "off");
         boolean fault = flywheel.encoderFault();
         if (fault && !wasFault) flywheelFaults++;
         wasFault = fault;

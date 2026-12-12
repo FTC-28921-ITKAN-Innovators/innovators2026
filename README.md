@@ -112,6 +112,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 | Right trigger (hold) | Intake on |
 | Left trigger (hold) | Outtake (intake backwards) |
 | Right bumper (hold) | **Shoot:** the flywheel spins up to the shoot speed, then the blocker opens and the intake feeds. Let go and the blocker closes |
+| Left bumper / L1 (hold) | **Ramp up:** the flywheel spins to the shoot speed with the gate shut and no feeding, so the shot is ready when you press the right bumper |
 | D-pad up / down | Shoot speed +50 / -50 ticks per second (shown on the Driver Station) |
 | Y | Flower mech up / down |
 | A | **Restart the flywheel** if it shut itself off. It does that when its encoder reads about 0 while it is being driven; the Driver Station then shows "FLYWHEEL OFF". No robot restart needed |
