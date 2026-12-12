@@ -18,9 +18,9 @@ import java.util.List;
  * Gamepad 1:
  *   Left stick      drive / strafe
  *   Right stick X   turn
- *   Left trigger    intake (hold)
- *   Left bumper     outtake (hold)
- *   Right trigger   SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
+ *   Right trigger   intake (hold)
+ *   Left trigger    outtake (hold)
+ *   Right bumper    SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
  *                   opens and the intake + transfer push balls into it.
  *
  * Flywheel speed: the hub runs its velocity PIDF at 1600 ticks/s (setVelocity).
@@ -112,7 +112,7 @@ public class OneFileTeleOpV3 extends OpMode {
 
         // Shooter
         double speed = shooter.getVelocity();
-        boolean shooting = gamepad1.right_trigger > 0.5;
+        boolean shooting = gamepad1.right_bumper;
         if (shooting) {
             shooter.setVelocity(TARGET_TPS);                    // the hub holds this speed
             if (speed >= READY_TPS) feeding = true;             // at speed: start feeding
@@ -128,8 +128,8 @@ public class OneFileTeleOpV3 extends OpMode {
             intakePower = INTAKE_POWER;
         } else {
             blocker.setPosition(BLOCKER_CLOSED);
-            if (gamepad1.left_trigger > 0.5) intakePower = INTAKE_POWER;
-            else if (gamepad1.left_bumper) intakePower = OUTTAKE_POWER;
+            if (gamepad1.right_trigger > 0.5) intakePower = INTAKE_POWER;
+            else if (gamepad1.left_trigger > 0.5) intakePower = OUTTAKE_POWER;
             else intakePower = 0.0;
         }
         in1.setPower(intakePower);

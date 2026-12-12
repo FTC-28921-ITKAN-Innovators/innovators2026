@@ -21,12 +21,12 @@ import java.util.Locale;
  * Controls (gamepad 1):
  *   Left stick          drive (up = robot's front), robot-centric
  *   Right stick X       turn
- *   Left trigger        HOLD: intake on
- *   Left bumper         HOLD: intake reversed (outtake)
- *   Right trigger       SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
+ *   Right trigger       HOLD: intake on
+ *   Left trigger        HOLD: intake reversed (outtake)
+ *   Right bumper        SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
  *                       1600 ticks/s). Once it is at speed the blocker opens and the intake feeds
  *                       balls in. Let go: the flywheel coasts down and the blocker closes.
- *   Right bumper        flower mech up / down
+ *   Y                   flower mech up / down
  *
  * The flower and blocker positions come from Flower.java and Blocker.java, the same as every
  * other TeleOp and auto: change them there.
@@ -57,7 +57,7 @@ public class SimpleTeleOp extends OpMode {
         // No position is sent here: servos must not move during INIT.
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
-        telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, LT intake, LB outtake, RT shoot, "
+        telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, RT intake, LT outtake, RB shoot, "
                 + "RB flower up/down.");
     }
 
@@ -78,8 +78,8 @@ public class SimpleTeleOp extends OpMode {
         follower.manual(new DrivePowers(forward, strafe, turn));
         follower.update();
 
-        // Shooter: hold the right trigger. The flywheel spins up; once it is at speed, feed until A is let go
-        boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
+        // Shooter: hold the right bumper. The flywheel spins up; once it is at speed, feed until the bumper is let go
+        boolean shooting = gamepad1.right_bumper;
         if (shooting) {
             flywheel.setEnabled(true);
             flywheel.update(Flywheel.SIMPLE_SHOOT_RPM);   // bang-bang turns this into the fixed speed
@@ -90,10 +90,10 @@ public class SimpleTeleOp extends OpMode {
         }
         wasShooting = shooting;
 
-        // Intake: hold the left trigger (or feeding a shot)
+        // Intake: hold the right trigger (or feeding a shot). Left trigger: outtake
         if (feeding) intake.feed();
-        else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.intake();
-        else if (gamepad1.left_bumper) intake.outtake();
+        else if (gamepad1.right_trigger > TRIGGER_PRESSED) intake.intake();
+        else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.outtake();
         else intake.stop();
 
         // Blocker: open only while feeding a shot
@@ -103,8 +103,8 @@ public class SimpleTeleOp extends OpMode {
             blocker.setPosition(open ? Blocker.OPEN_POS : Blocker.CLOSED_POS);
         }
 
-        // Flower: the right bumper flips it
-        if (gamepad1.rightBumperWasPressed()) {
+        // Flower: Y flips it
+        if (gamepad1.yWasPressed()) {
             flowerDown = !flowerDown;
             flower.setPosition(flowerDown ? Flower.POSITION_B : Flower.POSITION_A);
         }

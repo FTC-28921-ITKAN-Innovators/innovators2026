@@ -13,9 +13,9 @@ import com.qualcomm.robotcore.hardware.Servo;
  * Gamepad 1:
  *   Left stick      drive / strafe
  *   Right stick X   turn
- *   Left trigger    intake (hold)
- *   Left bumper     outtake (hold)
- *   Right trigger   SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
+ *   Right trigger   intake (hold)
+ *   Left trigger    outtake (hold)
+ *   Right bumper    SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
  *                   opens and the intake + transfer push balls into it.
  *
  * Flywheel speed control is bang-bang: power 1 below the target speed, power 0 at or above it.
@@ -92,7 +92,7 @@ public class OneFileTeleOp extends OpMode {
 
         // Shooter
         double speed = shooter.getVelocity();
-        boolean shooting = gamepad1.right_trigger > 0.5;
+        boolean shooting = gamepad1.right_bumper;
         if (shooting) {
             shooter.setPower(speed < TARGET_TPS ? 1.0 : 0.0);   // bang-bang
             if (speed >= READY_TPS) feeding = true;             // at speed: start feeding
@@ -108,8 +108,8 @@ public class OneFileTeleOp extends OpMode {
             intakePower = INTAKE_POWER;
         } else {
             blocker.setPosition(BLOCKER_CLOSED);
-            if (gamepad1.left_trigger > 0.5) intakePower = INTAKE_POWER;
-            else if (gamepad1.left_bumper) intakePower = OUTTAKE_POWER;
+            if (gamepad1.right_trigger > 0.5) intakePower = INTAKE_POWER;
+            else if (gamepad1.left_trigger > 0.5) intakePower = OUTTAKE_POWER;
             else intakePower = 0.0;
         }
         in1.setPower(intakePower);
