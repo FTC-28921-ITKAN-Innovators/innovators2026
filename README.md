@@ -101,17 +101,21 @@ The shot table is worked out for a raised CELL's mouth. If the CELL in your half
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
-### Simple TeleOp (drive, intake, flower, blocker)
+### Simple TeleOp (drive, intake, shooter, flower)
 
-**Simple TeleOp (robot centric)**, in the *Simple* group, is the most basic one: no flywheel, no turret, no aiming, either alliance. Use it to drive and test the mechs.
+**Simple TeleOp (robot centric)**, in the *Simple* group, is the most basic one: no turret, no aiming, either alliance. It drives, intakes, shoots at a speed you set, and moves the flower mech.
 
 | Button (gamepad 1) | What it does |
 | --- | --- |
 | Left stick | Drive, robot-centric (up = the robot's front) |
 | Right stick left / right | Turn |
-| Left trigger (hold) | Intake on |
-| Right trigger (hold) | Blocker open. Let go and it closes |
-| Right bumper | Flower mech up / down |
+| Right trigger (hold) | Intake on |
+| Left trigger (hold) | Outtake (intake backwards) |
+| Right bumper (hold) | **Shoot:** the flywheel spins up to the shoot speed, then the blocker opens and the intake feeds. Let go and the blocker closes |
+| D-pad up / down | Shoot speed +50 / -50 ticks per second (shown on the Driver Station) |
+| Y | Flower mech up / down |
+
+**The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it **idles at 1000 ticks/s** from Start, and **shoots at 1100 ticks/s** (the D-pad changes it while you drive; it starts at 1100 again next run). It is bang-bang: full power under the speed, off above it.
 
 It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0.1**, where it starts, and down **0.560**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.500**). The turret servos get no power here, so the turret is free to turn.
 
