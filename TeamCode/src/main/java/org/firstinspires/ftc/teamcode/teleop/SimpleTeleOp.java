@@ -24,7 +24,7 @@ import java.util.Locale;
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
  *   Right bumper        SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
- *                       1400 ticks/s). Once it is at speed the blocker opens and the intake feeds
+ *                       1425 ticks/s). Once it is at speed the blocker opens and the intake feeds
  *                       balls in. Let go: the flywheel coasts down and the blocker closes.
  *   Y                   flower mech up / down
  *

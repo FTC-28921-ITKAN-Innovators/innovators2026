@@ -23,13 +23,13 @@ import com.qualcomm.robotcore.hardware.Servo;
 @TeleOp(name = "One File TeleOp", group = "Simple")
 public class OneFileTeleOp extends OpMode {
 
-    // Flywheel: 1400 ticks/s (about 3000 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
-    static final double TARGET_TPS = 1400;
-    static final double READY_TPS = 1350;       // "at speed" from here up (about 100 rpm under)
+    // Flywheel: 1425 ticks/s (about 3054 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
+    static final double TARGET_TPS = 1425;
+    static final double READY_TPS = 1375;       // "at speed" from here up (about 100 rpm under)
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;
-    static final double BLOCKER_OPEN = 0.590;
+    static final double BLOCKER_OPEN = 0.550;
 
     static final double INTAKE_POWER = 1.0;
     static final double OUTTAKE_POWER = -0.8;

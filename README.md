@@ -6,7 +6,7 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 >
-> **The turret positions are not tuned yet.** The blocker (closed 0.750, open 0.590) and flower (up 0.1, down 0.620) are set. See step 8 below.
+> **The turret positions are not tuned yet.** The blocker (closed 0.750, open 0.550) and flower (up 0.1, down 0.620) are set. See step 8 below.
 
 ## What still needs to be done
 
@@ -157,12 +157,12 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### How the flywheel holds its speed
 
-**In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1400 ticks per second** (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **3000 rpm**). The rule is as simple as it gets:
+**In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1425 ticks per second** (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **3054 rpm**). The rule is as simple as it gets:
 
-- slower than 1400 ticks/s: **full power**;
+- slower than 1425 ticks/s: **full power**;
 - faster: **motor off**, the wheel coasts.
 
-The shot table's speed, the 2500 rpm idle and the D-pad speed adjustment are all ignored. The robot feeds once the wheel is within 100 rpm (`READY_TOLERANCE_RPM`) of 3000 rpm, and stops feeding if it gets more than 200 rpm away. In a laptop simulation at the earlier 1300 ticks/s (4 steel flywheels) it reaches the speed in about 1.4 s, then stays about 0 to 60 rpm above it with 30 ms loops (up to about 160 rpm above with slow 60 ms loops). The motor sounds like it pulses: that is normal for bang-bang. The Flywheel line on the Driver Station shows the speed in rpm and in ticks/s. A still turns the flywheel off and on.
+The shot table's speed, the 2500 rpm idle and the D-pad speed adjustment are all ignored. The robot feeds once the wheel is within 100 rpm (`READY_TOLERANCE_RPM`) of 3054 rpm, and stops feeding if it gets more than 200 rpm away. In a laptop simulation at the earlier 1300 ticks/s (4 steel flywheels) it reaches the speed in about 1.4 s, then stays about 0 to 60 rpm above it with 30 ms loops (up to about 160 rpm above with slow 60 ms loops). The motor sounds like it pulses: that is normal for bang-bang. The Flywheel line on the Driver Station shows the speed in rpm and in ticks/s. A still turns the flywheel off and on.
 
 To go back to the shot table's speeds, set `CONTROL = HUB_PIDF` (the hub's own speed control) or `CONTROL = HYBRID` (below; it made the motor surge on and off on the robot because its numbers aren't tuned yet).
 
@@ -541,7 +541,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - `BANG_BELOW_RPM` (150): hold A and watch the top speed. If it goes past the top of the band, try a little higher or lower: overshoot can come from stopping full power too late (raise it) or from the I part building up on a slow way in (lower it, or lower `KI_VOLTS_PER_RPM_SEC`). If the wheel crawls up the last 100 rpm, lower it.
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
-- [x] `Blocker.java`: `CLOSED_POS` 0.750 and `OPEN_POS` 0.590, measured on the robot.
+- [x] `Blocker.java`: `CLOSED_POS` 0.750 and `OPEN_POS` 0.550, set by the team.
 - [x] `Flower.java`: `POSITION_A` 0.1 (up) and `POSITION_B` 0.620 (down). Fine-tune with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners) if needed.
 
 **5. Field** (`FieldConstants.java`)
