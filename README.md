@@ -115,7 +115,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 | D-pad up / down | Shoot speed +50 / -50 ticks per second (shown on the Driver Station) |
 | Y | Flower mech up / down |
 
-**The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it **idles at 500 ticks/s** from Start, and **shoots at 800 ticks/s** (the D-pad changes it while you drive; it starts at 800 again next run). It is bang-bang: full power under the speed, off above it.
+**The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it **idles at 500 ticks/s** from Start, and **shoots at 1000 ticks/s** (the D-pad changes it while you drive; it starts at 1000 again next run). It is bang-bang: full power under the speed, off above it.
 
 It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0.1**, where it starts, and down **0.560**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.500**). The turret servos get no power here, so the turret is free to turn.
 

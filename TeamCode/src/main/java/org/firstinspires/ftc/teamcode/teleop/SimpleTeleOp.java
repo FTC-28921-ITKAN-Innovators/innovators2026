@@ -23,7 +23,7 @@ import java.util.Locale;
  *   Right stick X       turn
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
- *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 800 ticks/s).
+ *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1000 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel slows to its idle speed (500 ticks/s).
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
@@ -44,7 +44,7 @@ public class SimpleTeleOp extends OpMode {
     /** Speed while NOT shooting (the flywheel idles here from Start). */
     public static double IDLE_TPS = 500.0;
     /** Speed while shooting. The D-pad changes it while the TeleOp runs. */
-    public static double SHOOT_TPS = 800.0;
+    public static double SHOOT_TPS = 1000.0;
     /** How much one D-pad press changes the shoot speed, ticks per second. */
     public static double TPS_STEP = 50.0;
     private double shootTps = SHOOT_TPS;
