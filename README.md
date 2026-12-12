@@ -6,7 +6,7 @@ The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRo
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 >
-> **The turret positions are not tuned yet.** The blocker (closed 0.750, open 0.550) and flower (up 0.1, down 0.620) are set. See step 8 below.
+> **The turret positions are not tuned yet.** The blocker (closed 0.750, open 0.550) and flower (up 0.1, down 0.500) are set. See step 8 below.
 
 ## What still needs to be done
 
@@ -21,7 +21,7 @@ In order. Each step links to the details.
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
 8. **Tune the mechanism positions. The turret is not tuned yet; the blocker and flower are set.**
    - **Turret:** check that straight (its zero, out the robot's right side, `Turret.STRAIGHT_DEG` = −90°) really is straight, and that the travel limits (`MIN_ANGLE` −90°, `MAX_ANGLE` +270°) match how far the turret can turn before the wiring pulls. During INIT the servos are off, so turn the turret by hand and read *Turret encoder* on the Driver Station (TeleOp or auto): the raw count, counts from zero, and the angle from straight.
-   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners). Both are set: blocker closed 0.750, open 0.590 (measured); flower up 0.1, down 0.620.
+   - **Blocker** (`CLOSED_POS`, `OPEN_POS`) and **flower** (`POSITION_A`, `POSITION_B`): find them with the [servo tuners](#flower-and-blocker-servo-tuners). Both are set: blocker closed 0.750, open 0.550 (set by the team); flower up 0.1, down 0.500.
 9. **Test the autonomous** (Blue LM2, Red LM2) once the Pedro tuners have run, and set the shooting times. See [Autonomous](#autonomous).
 
 Everything in this code that comes from a simulation, not the robot: the flywheel controller gains, the turret gains and feedforwards, the shot tables. Treat them as starting points.
@@ -113,7 +113,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 | Right trigger (hold) | Blocker open. Let go and it closes |
 | Right bumper | Flower mech up / down |
 
-It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0.1**, where it starts, and down **0.620**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.590**). The turret servos get no power here, so the turret is free to turn.
+It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0.1**, where it starts, and down **0.500**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.550**). The turret servos get no power here, so the turret is free to turn.
 
 ### Simple shoot TeleOps (no aiming, fixed speed)
 
@@ -542,7 +542,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
   - `KP_VOLTS_PER_RPM`, `KI_VOLTS_PER_RPM_SEC`: raise KP if the speed sags after a shot. Lower it if the speed wobbles.
 - [ ] Run [**Flywheel Idle Test**](#flywheel-idle-test) twice (full battery, then a used one) to decide whether the flywheel should idle, coast or stop between volleys. The TeleOps don't idle yet: the flywheel is either at the shot speed or off (A).
 - [x] `Blocker.java`: `CLOSED_POS` 0.750 and `OPEN_POS` 0.550, set by the team.
-- [x] `Flower.java`: `POSITION_A` 0.1 (up) and `POSITION_B` 0.620 (down). Fine-tune with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners) if needed.
+- [x] `Flower.java`: `POSITION_A` 0.1 (up) and `POSITION_B` 0.500 (down). Fine-tune with the [Flower Servo Tuner](#flower-and-blocker-servo-tuners) if needed.
 
 **5. Field** (`FieldConstants.java`)
 - How the field sits in the code (the same frame as the Pedro visualizer and the auto paths): the audience is at the bottom (low y), red's drivers at the left wall, blue's at the right wall. The field is the same after half a turn (the GARDENs are in opposite corners).
