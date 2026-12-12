@@ -114,6 +114,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 | Right bumper (hold) | **Shoot:** the flywheel spins up to the shoot speed, then the blocker opens and the intake feeds. Let go and the blocker closes |
 | D-pad up / down | Shoot speed +50 / -50 ticks per second (shown on the Driver Station) |
 | Y | Flower mech up / down |
+| A | **Restart the flywheel** if it shut itself off. It does that when its encoder reads about 0 while it is being driven; the Driver Station then shows "FLYWHEEL OFF". No robot restart needed |
 
 **The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it **idles at 750 ticks/s** from Start, and **shoots at 1000 ticks/s** (the D-pad changes it while you drive; it starts at 1000 again next run). It is bang-bang: full power under the speed, off above it.
 

@@ -27,6 +27,7 @@ import java.util.Locale;
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel slows to its idle speed (750 ticks/s).
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
+ *   A                   RESTART the flywheel after it shut itself off (encoder fault), no robot restart needed
  *   Y                   flower mech up / down
  *
  * The flower and blocker positions come from Flower.java and Blocker.java, the same as every
@@ -75,7 +76,7 @@ public class SimpleTeleOp extends OpMode {
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
         telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, RT intake, LT outtake, RB shoot, "
-                + "Y flower up/down, D-pad up/down shoot speed.");
+                + "Y flower up/down, D-pad up/down shoot speed, A restart the flywheel.");
     }
 
     @Override
@@ -95,6 +96,13 @@ public class SimpleTeleOp extends OpMode {
         double turn = deadzone(gamepad1.right_stick_x) * TURN_SCALE;
         follower.manual(new DrivePowers(forward, strafe, turn));
         follower.update();
+
+        // A: the flywheel shuts itself off if its encoder reads about zero while it is driven (so it can't
+        // run at full power forever). This brings it back, without restarting the robot.
+        if (gamepad1.aWasPressed()) {
+            flywheel.clearFault();
+            flywheel.setEnabled(true);
+        }
 
         // D-pad: change the shoot speed
         if (gamepad1.dpadUpWasPressed()) shootTps = Math.min(shootTps + TPS_STEP, MAX_TPS);
@@ -135,6 +143,9 @@ public class SimpleTeleOp extends OpMode {
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
                 flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "idle");
+        if (flywheel.encoderFault() || !flywheel.enabled()) {
+            telemetry.addLine("!! FLYWHEEL OFF (its encoder read about 0 while driven). Press A to restart it.");
+        }
         telemetry.addData("Shoot speed (D-pad)", "%.0f ticks/s   idle %.0f ticks/s", shootTps, IDLE_TPS);
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
