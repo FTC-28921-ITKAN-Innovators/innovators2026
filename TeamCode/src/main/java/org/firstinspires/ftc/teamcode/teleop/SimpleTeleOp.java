@@ -24,7 +24,7 @@ import java.util.Locale;
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
  *   Right bumper        SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
- *                       1400 ticks/s). Once it is at speed the blocker opens and the intake feeds
+ *                       1300 ticks/s, set in this file). Once it is at speed the blocker opens and the intake feeds
  *                       balls in. Let go: the flywheel coasts down and the blocker closes.
  *   Y                   flower mech up / down
  *
@@ -34,6 +34,14 @@ import java.util.Locale;
 @TeleOp(name = "Simple TeleOp (robot centric)", group = "Simple")
 public class SimpleTeleOp extends OpMode {
 
+
+    /**
+     * TEMPORARY: this TeleOp shoots at its own speed, 1300 ticks/s (about 2786 rpm). Every other
+     * TeleOp and auto keeps Flywheel.FIXED_TICKS_PER_SEC. To go back, delete this number and the
+     * lines that use it (savedFixedTps, in init and stop).
+     */
+    private static final double SIMPLE_SHOOT_TPS = 1300.0;
+    private double savedFixedTps;
 
     private static final double TURN_SCALE = 0.75;
     private static final double STICK_DEADZONE = 0.05;
@@ -51,6 +59,8 @@ public class SimpleTeleOp extends OpMode {
 
     @Override
     public void init() {
+        savedFixedTps = Flywheel.FIXED_TICKS_PER_SEC;
+        Flywheel.FIXED_TICKS_PER_SEC = SIMPLE_SHOOT_TPS;   // restored in stop()
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
         flywheel = new Flywheel(hardwareMap);
@@ -58,7 +68,7 @@ public class SimpleTeleOp extends OpMode {
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
         telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, RT intake, LT outtake, RB shoot, "
-                + "RB flower up/down.");
+                + "Y flower up/down.");
     }
 
     @Override
@@ -122,6 +132,7 @@ public class SimpleTeleOp extends OpMode {
     public void stop() {
         intake.stop();
         flywheel.stop();
+        Flywheel.FIXED_TICKS_PER_SEC = savedFixedTps;   // the other OpModes keep their own speed
     }
 
     private static double deadzone(double value) {
