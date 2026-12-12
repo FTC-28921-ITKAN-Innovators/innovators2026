@@ -23,15 +23,15 @@ import java.util.List;
  *   Right bumper    SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
  *                   opens and the intake + transfer push balls into it.
  *
- * Flywheel speed: the hub runs its velocity PIDF at 1600 ticks/s (setVelocity).
+ * Flywheel speed: the hub runs its velocity PIDF at 1450 ticks/s (setVelocity).
  */
 @TeleOp(name = "One File TeleOp v3 (velocity)", group = "Simple")
 public class OneFileTeleOpV3 extends OpMode {
 
-    // Flywheel: 1600 ticks/s (about 3429 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
-    static final double TARGET_TPS = 1600;
+    // Flywheel: 1450 ticks/s (about 3107 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
+    static final double TARGET_TPS = 1450;
     static final double PID_P = 1.2, PID_I = 0.12, PID_D = 0.0;
-    static final double READY_TPS = 1550;       // "at speed" from here up (about 100 rpm under)
+    static final double READY_TPS = 1400;       // "at speed" from here up (about 100 rpm under)
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;
