@@ -126,7 +126,7 @@ public class Flywheel {
     /**
      * When the encoder fails: false = shut the wheel off (the safe default for every OpMode).
      * true = keep running open loop at a power worked out from the wanted speed (no feedback),
-     * and call atSpeed() true 1.5 s after the fault, so the robot can still shoot.
+     * and call atSpeed() true 2 s after each spin-up starts, so the robot can still shoot.
      */
     public static boolean openLoopOnFault = false;
     private final ElapsedTime sinceFault = new ElapsedTime();
@@ -201,8 +201,10 @@ public class Flywheel {
         if (encoderFault && openLoopOnFault && enabled) {
             // No speed feedback: send a fixed power for the wanted speed. The battery changes it, so
             // the power is scaled up as the voltage drops. 0 still coasts.
-            openLoopWanted = wantedRpm > 0.0;
-            if (!openLoopWanted) {
+            boolean wanted = wantedRpm > 0.0;
+            if (wanted && !openLoopWanted) sinceFault.reset();   // a new spin-up: count from now
+            openLoopWanted = wanted;
+            if (!wanted) {
                 coast();
                 return;
             }
@@ -421,7 +423,7 @@ public class Flywheel {
     }
 
     public boolean atSpeed() {
-        if (encoderFault && openLoopOnFault) return enabled && openLoopWanted && sinceFault.seconds() > 1.5;
+        if (encoderFault && openLoopOnFault) return enabled && openLoopWanted && sinceFault.seconds() > 2.0;
         return enabled && !encoderFault && targetRpm > 0
                 && Math.abs(currentRpm() - targetRpm) <= READY_TOLERANCE_RPM;
     }
