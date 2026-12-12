@@ -12,7 +12,7 @@ public class Blocker {
 
     /** Closed and open, measured on the robot by the team. Fine-tune with the Blocker Servo Tuner. */
     public static double CLOSED_POS = 0.750;
-    public static double OPEN_POS = 0.550;
+    public static double OPEN_POS = 0.500;
     /** Time for the servo to swing open before the intake starts pushing. */
     public static double OPEN_TIME_SEC = 0.15;
 

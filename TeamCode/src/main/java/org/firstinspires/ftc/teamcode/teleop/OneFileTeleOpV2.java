@@ -33,7 +33,7 @@ public class OneFileTeleOpV2 extends OpMode {
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;
-    static final double BLOCKER_OPEN = 0.550;
+    static final double BLOCKER_OPEN = 0.500;
 
     static final double INTAKE_POWER = 1.0;
     static final double OUTTAKE_POWER = -0.8;
