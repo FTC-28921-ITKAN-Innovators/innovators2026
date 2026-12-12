@@ -77,7 +77,7 @@ public class OneFileTeleOpV3 extends OpMode {
 
         // Flywheel, same as Flywheel.java
         shooter = hardwareMap.get(DcMotorEx.class, "shooter1");
-        shooter.setDirection(DcMotorSimple.Direction.REVERSE);
+        shooter.setDirection(DcMotorSimple.Direction.FORWARD);
         shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
