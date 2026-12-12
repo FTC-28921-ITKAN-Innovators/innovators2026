@@ -167,6 +167,7 @@ public class SimpleTeleOp extends OpMode {
         if (fault && !wasFault) flywheelFaults++;
         wasFault = fault;
         if (fault) {
+            gamepad1.rumble(1.0, 1.0, 250);   // both motors, full strength, for as long as the encoder is lost
             telemetry.addLine("!! ENCODER LOST (read about 0 while driven). Running OPEN LOOP: speed is a guess. "
                     + "Check the shooter1 encoder cable. A = try the encoder again.");
         } else if (!flywheel.enabled()) {
