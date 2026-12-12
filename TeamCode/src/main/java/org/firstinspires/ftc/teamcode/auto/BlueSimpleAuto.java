@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.teamcode.FieldConstants;
 
-/** Blue simple auto: shoot, forward, left, forward. The distances are in SimpleAuto.java. */
+/** Blue simple auto: shoot, forward. The distances are in SimpleAuto.java. */
 @Autonomous(name = "Blue Simple (shoot, move)", group = "Blue")
 public class BlueSimpleAuto extends SimpleAuto {
     // Same start as Blue LM2: sideways along the wall, shooter facing the HIVE

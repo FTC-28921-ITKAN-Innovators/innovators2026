@@ -8,20 +8,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The simple autonomous: shoot, go forward a little, go left, go forward.
+ * The simple autonomous: shoot, then move forward.
  *
  *   1. SHOOT from the start spot (it nudges 1 in first, only so the shoot step has a path to finish).
- *   2. FORWARD_1_IN forward.
- *   3. LEFT_IN to the left.
- *   4. FORWARD_2_IN forward.
+ *   2. FORWARD_IN forward.
  *
- * *** TO CHANGE THE DISTANCES, EDIT THE THREE NUMBERS BELOW (inches). ***
- * A negative number goes the other way (-12 on LEFT_IN = 12 in to the right).
+ * *** TO CHANGE THE DISTANCE, EDIT THE NUMBER BELOW (inches). ***
+ * A negative number goes backward.
  *
- * "Forward" and "left" are the way the driver sees them standing behind the robot at its start spot,
- * looking out the shooter side (the same as field-centric TeleOp): forward is out the shooter side,
- * left is the robot's front. Blue and Red both use these same words and the robot's own
- * directions, so the numbers are the same for both colours.
+ * "Forward" is the way the driver sees it standing behind the robot at its start spot, looking out
+ * the shooter side (the same as field-centric TeleOp). Blue and Red use the robot's own directions,
+ * so the number is the same for both colours.
  *
  * It uses the same shooting code as the LM2 autos (Lm2Auto): the flywheel spins up, and it feeds
  * once the speed is right and the shooter is aimed. The robot's heading is held the same all the
@@ -30,11 +27,7 @@ import java.util.List;
 public abstract class SimpleAuto extends Lm2Auto {
 
     /** Step 2: how far forward, inches. */
-    public static double FORWARD_1_IN = 12;
-    /** Step 3: how far left, inches. */
-    public static double LEFT_IN = 12;
-    /** Step 4: how far forward again, inches. */
-    public static double FORWARD_2_IN = 24;
+    public static double FORWARD_IN = 24;
 
     /** The tiny move at the start that the shoot step finishes on, inches. Leave it alone. */
     private static final double NUDGE_IN = 1.0;
@@ -49,22 +42,15 @@ public abstract class SimpleAuto extends Lm2Auto {
         Pose start = startPose();
         double h = start.heading();
         double fwdX = Math.cos(h - Math.PI / 2), fwdY = Math.sin(h - Math.PI / 2);   // out the shooter side
-        double leftX = Math.cos(h), leftY = Math.sin(h);                              // the robot's front
 
         Pose nudged = move(start, fwdX, fwdY, NUDGE_IN);
-        Pose p1 = move(nudged, fwdX, fwdY, FORWARD_1_IN);
-        Pose p2 = move(p1, leftX, leftY, LEFT_IN);
-        Pose p3 = move(p2, fwdX, fwdY, FORWARD_2_IN);
+        Pose end = move(nudged, fwdX, fwdY, FORWARD_IN);
 
         List<Step> steps = new ArrayList<>();
         steps.add(step("Shoot from the start spot",
                 line(start, nudged).constant(h), Action.SHOOT));
         steps.add(step("Forward",
-                line(nudged, p1).constant(h)));
-        steps.add(step("Left",
-                line(p1, p2).constant(h)));
-        steps.add(step("Forward again",
-                line(p2, p3).constant(h), Action.PARK));
+                line(nudged, end).constant(h), Action.PARK));
         return steps;
     }
 

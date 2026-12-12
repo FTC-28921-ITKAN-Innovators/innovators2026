@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.teamcode.FieldConstants;
 
-/** Red simple auto: shoot, forward, left, forward. The distances are in SimpleAuto.java. */
+/** Red simple auto: shoot, forward. The distances are in SimpleAuto.java. */
 @Autonomous(name = "Red Simple (shoot, move)", group = "Red")
 public class RedSimpleAuto extends SimpleAuto {
     // Same start as Red LM2: sideways along the wall, shooter facing the HIVE
