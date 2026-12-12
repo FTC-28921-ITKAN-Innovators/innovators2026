@@ -27,7 +27,7 @@ import java.util.Locale;
  *   Left trigger        HOLD: intake reversed (outtake)
  *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1025 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
- *                       blocker closes and the flywheel slows to its idle speed (750 ticks/s).
+ *                       blocker closes and the flywheel switches off (no idle).
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
  *   A                   RESTART the flywheel after it shut itself off (encoder fault), no robot restart needed
  *   Y                   flower mech up / down
@@ -44,8 +44,6 @@ public class SimpleTeleOp extends OpMode {
      * motor). Every other TeleOp and auto keeps Flywheel.FIXED_TICKS_PER_SEC. To go back, delete these
      * and the lines that use them (savedFixedTps, in init, loop and stop).
      */
-    /** Speed while NOT shooting (the flywheel idles here from Start). */
-    public static double IDLE_TPS = 750.0;
     /** Speed while shooting. The D-pad changes it while the TeleOp runs. */
     public static double SHOOT_TPS = 1025.0;
     /** How much one D-pad press changes the shoot speed, ticks per second. */
@@ -93,7 +91,7 @@ public class SimpleTeleOp extends OpMode {
         // Servos get their first position here, not during INIT
         flower.setPosition(Flower.POSITION_A);   // up
         blocker.setPosition(Blocker.CLOSED_POS);
-        flywheel.setEnabled(true);               // idles from Start
+        flywheel.setEnabled(true);               // off until the shoot bumper is held
         follower.update();
     }
 
@@ -117,15 +115,14 @@ public class SimpleTeleOp extends OpMode {
         if (gamepad1.dpadDownWasPressed()) shootTps = Math.max(shootTps - TPS_STEP, MIN_TPS);
 
         // Shooter: hold the right bumper. The flywheel spins up to the shoot speed; once it is at speed,
-        // feed until the bumper is let go. Not shooting: it idles.
+        // feed until the bumper is let go. Not shooting: the flywheel is off (no idle).
         boolean shooting = gamepad1.right_bumper;
         if (shooting) {
             Flywheel.FIXED_TICKS_PER_SEC = shootTps;
             flywheel.update(Flywheel.SIMPLE_SHOOT_RPM);   // bang-bang turns this into the fixed speed
             if (flywheel.atSpeed()) feeding = true;
         } else {
-            Flywheel.FIXED_TICKS_PER_SEC = IDLE_TPS;
-            flywheel.idle();
+            flywheel.update(0.0);   // no idle: the flywheel coasts to a stop
             feeding = false;
         }
 
@@ -152,7 +149,7 @@ public class SimpleTeleOp extends OpMode {
 
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
-                flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "idle");
+                flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "off");
         boolean fault = flywheel.encoderFault();
         if (fault && !wasFault) flywheelFaults++;
         wasFault = fault;
@@ -167,7 +164,7 @@ public class SimpleTeleOp extends OpMode {
         telemetry.addData("Battery", "%.1f V (lowest this run %.1f V)", volts, minVolts);
         telemetry.addData("Flywheel stops", "%d  (last: %s)", flywheelFaults,
                 flywheel.faultReason().isEmpty() ? "none" : flywheel.faultReason());
-        telemetry.addData("Shoot speed (D-pad)", "%.0f ticks/s   idle %.0f ticks/s", shootTps, IDLE_TPS);
+        telemetry.addData("Shoot speed (D-pad)", "%.0f ticks/s", shootTps);
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
         telemetry.addData("Flower", String.format(Locale.US, "%s (%.3f)",
