@@ -166,6 +166,8 @@ public class SimpleTeleOp extends OpMode {
         telemetry.addData("Battery", "%.1f V (lowest this run %.1f V)", volts, minVolts);
         telemetry.addData("Flywheel stops", "%d  (last: %s)", flywheelFaults,
                 flywheel.faultReason().isEmpty() ? "none" : flywheel.faultReason());
+        telemetry.addData("Flywheel power / current", "%.2f / %.1f A  (target %.0f ticks/s)", flywheel.power(),
+                flywheel.currentAmps(), shootTps);
         telemetry.addData("Shoot speed (D-pad)", "%.0f ticks/s", shootTps);
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
