@@ -38,10 +38,10 @@ public class Constants {
                 c.backLeftName.set("bl");
                 c.frontRightName.set("fr");
                 c.backRightName.set("br");
-                // All four flipped from SWYFT's example: on our robot forward, strafe and turn
-                // all came out backwards (that's what every motor running reversed does)
-                c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+                // Both left motors flipped back to FORWARD (the team asked); the right ones are
+                // flipped from SWYFT's example. Check forward, strafe and turn on the robot.
+                c.frontLeftDirection.set(DcMotorSimple.Direction.FORWARD);
+                c.backLeftDirection.set(DcMotorSimple.Direction.FORWARD);
                 c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
                 c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
 
