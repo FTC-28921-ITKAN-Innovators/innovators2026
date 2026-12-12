@@ -19,8 +19,8 @@ import java.util.List;
  *   Left stick      drive / strafe
  *   Right stick X   turn
  *   Left trigger    intake (hold)
- *   Right trigger   outtake (hold)
- *   A               SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
+ *   Left bumper     outtake (hold)
+ *   Right trigger   SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
  *                   opens and the intake + transfer push balls into it.
  *
  * Flywheel speed: the hub runs its velocity PIDF at 1300 ticks/s (setVelocity).
@@ -70,8 +70,8 @@ public class OneFileTeleOpV3 extends OpMode {
         // Intake (in1) and transfer (in2), same as Intake.java
         in1 = hardwareMap.get(DcMotor.class, "in1");
         in2 = hardwareMap.get(DcMotor.class, "in2");
-        in1.setDirection(DcMotorSimple.Direction.FORWARD);
-        in2.setDirection(DcMotorSimple.Direction.REVERSE);
+        in1.setDirection(DcMotorSimple.Direction.REVERSE);
+        in2.setDirection(DcMotorSimple.Direction.FORWARD);
         in1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         in2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
@@ -112,7 +112,7 @@ public class OneFileTeleOpV3 extends OpMode {
 
         // Shooter
         double speed = shooter.getVelocity();
-        boolean shooting = gamepad1.a;
+        boolean shooting = gamepad1.right_trigger > 0.5;
         if (shooting) {
             shooter.setVelocity(TARGET_TPS);                    // the hub holds this speed
             if (speed >= READY_TPS) feeding = true;             // at speed: start feeding
@@ -129,7 +129,7 @@ public class OneFileTeleOpV3 extends OpMode {
         } else {
             blocker.setPosition(BLOCKER_CLOSED);
             if (gamepad1.left_trigger > 0.5) intakePower = INTAKE_POWER;
-            else if (gamepad1.right_trigger > 0.5) intakePower = OUTTAKE_POWER;
+            else if (gamepad1.left_bumper) intakePower = OUTTAKE_POWER;
             else intakePower = 0.0;
         }
         in1.setPower(intakePower);

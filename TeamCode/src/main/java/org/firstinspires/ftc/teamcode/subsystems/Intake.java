@@ -13,8 +13,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public class Intake {
 
     // TODO: if the motors fight each other or spin the wrong way, flip these
-    public static DcMotorSimple.Direction IN1_DIRECTION = DcMotorSimple.Direction.FORWARD;
-    public static DcMotorSimple.Direction IN2_DIRECTION = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction IN1_DIRECTION = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction IN2_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
     public static double INTAKE_POWER = 1.0;
     public static double OUTTAKE_POWER = -0.8;

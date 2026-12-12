@@ -22,8 +22,8 @@ import java.util.Locale;
  *   Left stick          drive (up = robot's front), robot-centric
  *   Right stick X       turn
  *   Left trigger        HOLD: intake on
- *   Right trigger       HOLD: blocker open (let go: closed)
- *   A                   SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
+ *   Left bumper         HOLD: intake reversed (outtake)
+ *   Right trigger       SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
  *                       1300 ticks/s). Once it is at speed the blocker opens and the intake feeds
  *                       balls in. Let go: the flywheel coasts down and the blocker closes.
  *   Right bumper        flower mech up / down
@@ -57,8 +57,8 @@ public class SimpleTeleOp extends OpMode {
         // No position is sent here: servos must not move during INIT.
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
-        telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, LT intake, RT blocker open, "
-                + "RB flower up/down, A shoot.");
+        telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, LT intake, LB outtake, RT shoot, "
+                + "RB flower up/down.");
     }
 
     @Override
@@ -78,8 +78,8 @@ public class SimpleTeleOp extends OpMode {
         follower.manual(new DrivePowers(forward, strafe, turn));
         follower.update();
 
-        // Shooter: hold A. The flywheel spins up; once it is at speed, feed until A is let go
-        boolean shooting = gamepad1.a;
+        // Shooter: hold the right trigger. The flywheel spins up; once it is at speed, feed until A is let go
+        boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
         if (shooting) {
             flywheel.setEnabled(true);
             flywheel.update(Flywheel.SIMPLE_SHOOT_RPM);   // bang-bang turns this into the fixed speed
@@ -93,10 +93,11 @@ public class SimpleTeleOp extends OpMode {
         // Intake: hold the left trigger (or feeding a shot)
         if (feeding) intake.feed();
         else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.intake();
+        else if (gamepad1.left_bumper) intake.outtake();
         else intake.stop();
 
-        // Blocker: open while the right trigger is held, or while feeding a shot
-        boolean open = feeding || gamepad1.right_trigger > TRIGGER_PRESSED;
+        // Blocker: open only while feeding a shot
+        boolean open = feeding;
         if (open != blockerOpen) {
             blockerOpen = open;
             blocker.setPosition(open ? Blocker.OPEN_POS : Blocker.CLOSED_POS);

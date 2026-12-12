@@ -14,8 +14,8 @@ import com.qualcomm.robotcore.hardware.Servo;
  *   Left stick      drive / strafe
  *   Right stick X   turn
  *   Left trigger    intake (hold)
- *   Right trigger   outtake (hold)
- *   A               SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
+ *   Left bumper     outtake (hold)
+ *   Right trigger   SHOOT (hold): spins the flywheel up. Once it is at speed, the blocker
  *                   opens and the intake + transfer push balls into it.
  *
  * Flywheel speed control is bang-bang: power 1 below the target speed, power 0 at or above it.
@@ -58,8 +58,8 @@ public class OneFileTeleOp extends OpMode {
         // Intake (in1) and transfer (in2), same as Intake.java
         in1 = hardwareMap.get(DcMotor.class, "in1");
         in2 = hardwareMap.get(DcMotor.class, "in2");
-        in1.setDirection(DcMotorSimple.Direction.FORWARD);
-        in2.setDirection(DcMotorSimple.Direction.REVERSE);
+        in1.setDirection(DcMotorSimple.Direction.REVERSE);
+        in2.setDirection(DcMotorSimple.Direction.FORWARD);
         in1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         in2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
@@ -92,7 +92,7 @@ public class OneFileTeleOp extends OpMode {
 
         // Shooter
         double speed = shooter.getVelocity();
-        boolean shooting = gamepad1.a;
+        boolean shooting = gamepad1.right_trigger > 0.5;
         if (shooting) {
             shooter.setPower(speed < TARGET_TPS ? 1.0 : 0.0);   // bang-bang
             if (speed >= READY_TPS) feeding = true;             // at speed: start feeding
@@ -109,7 +109,7 @@ public class OneFileTeleOp extends OpMode {
         } else {
             blocker.setPosition(BLOCKER_CLOSED);
             if (gamepad1.left_trigger > 0.5) intakePower = INTAKE_POWER;
-            else if (gamepad1.right_trigger > 0.5) intakePower = OUTTAKE_POWER;
+            else if (gamepad1.left_bumper) intakePower = OUTTAKE_POWER;
             else intakePower = 0.0;
         }
         in1.setPower(intakePower);
