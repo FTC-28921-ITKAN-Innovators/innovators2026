@@ -9,19 +9,23 @@ import com.qualcomm.robotcore.hardware.Servo;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
+import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 
 import java.util.Locale;
 
 /**
- * The simplest TeleOp: robot-centric driving, the intake, the flower mech and the blocker.
- * No flywheel, no turret, no aiming. Works for either alliance.
+ * The simplest TeleOp: robot-centric driving, the intake, the flower mech, the blocker and the shooter.
+ * No turret, no aiming. Works for either alliance.
  *
  * Controls (gamepad 1):
  *   Left stick          drive (up = robot's front), robot-centric
  *   Right stick X       turn
  *   Left trigger        HOLD: intake on
  *   Right trigger       HOLD: blocker open (let go: closed)
+ *   A                   SHOOT (hold): the flywheel spins up to its fixed speed (Flywheel.java,
+ *                       1300 ticks/s). Once it is at speed the blocker opens and the intake feeds
+ *                       balls in. Let go: the flywheel coasts down and the blocker closes.
  *   Right bumper        flower mech up / down
  *
  * The flower and blocker positions come from Flower.java and Blocker.java, the same as every
@@ -37,20 +41,24 @@ public class SimpleTeleOp extends OpMode {
 
     private Follower follower;
     private Intake intake;
+    private Flywheel flywheel;
     private Servo flower;
     private Servo blocker;
     private boolean flowerDown = false;
     private boolean blockerOpen = false;
+    private boolean feeding = false;
+    private boolean wasShooting = false;
 
     @Override
     public void init() {
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
+        flywheel = new Flywheel(hardwareMap);
         // No position is sent here: servos must not move during INIT.
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
         telemetry.addLine("Simple TeleOp: left stick drive, right stick turn, LT intake, RT blocker open, "
-                + "RB flower up/down.");
+                + "RB flower up/down, A shoot.");
     }
 
     @Override
@@ -70,12 +78,25 @@ public class SimpleTeleOp extends OpMode {
         follower.manual(new DrivePowers(forward, strafe, turn));
         follower.update();
 
-        // Intake: hold the left trigger
-        if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.intake();
+        // Shooter: hold A. The flywheel spins up; once it is at speed, feed until A is let go
+        boolean shooting = gamepad1.a;
+        if (shooting) {
+            flywheel.setEnabled(true);
+            flywheel.update(Flywheel.SIMPLE_SHOOT_RPM);   // bang-bang turns this into the fixed speed
+            if (flywheel.atSpeed()) feeding = true;
+        } else {
+            if (wasShooting) flywheel.stop();
+            feeding = false;
+        }
+        wasShooting = shooting;
+
+        // Intake: hold the left trigger (or feeding a shot)
+        if (feeding) intake.feed();
+        else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.intake();
         else intake.stop();
 
-        // Blocker: open while the right trigger is held
-        boolean open = gamepad1.right_trigger > TRIGGER_PRESSED;
+        // Blocker: open while the right trigger is held, or while feeding a shot
+        boolean open = feeding || gamepad1.right_trigger > TRIGGER_PRESSED;
         if (open != blockerOpen) {
             blockerOpen = open;
             blocker.setPosition(open ? Blocker.OPEN_POS : Blocker.CLOSED_POS);
@@ -88,6 +109,8 @@ public class SimpleTeleOp extends OpMode {
         }
 
         telemetry.addData("Intake", intake.state());
+        telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
+                flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "off");
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
         telemetry.addData("Flower", String.format(Locale.US, "%s (%.3f)",
@@ -97,6 +120,7 @@ public class SimpleTeleOp extends OpMode {
     @Override
     public void stop() {
         intake.stop();
+        flywheel.stop();
     }
 
     private static double deadzone(double value) {
