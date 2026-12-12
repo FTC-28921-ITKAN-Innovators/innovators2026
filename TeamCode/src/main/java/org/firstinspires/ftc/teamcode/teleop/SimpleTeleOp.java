@@ -75,6 +75,7 @@ public class SimpleTeleOp extends OpMode {
     @Override
     public void init() {
         savedFixedTps = Flywheel.FIXED_TICKS_PER_SEC;
+        Flywheel.openLoopOnFault = true;   // if the encoder drops out, keep shooting open loop instead of stopping
         // Flywheel.FIXED_TICKS_PER_SEC is set every loop; the old value is restored in stop()
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
@@ -155,8 +156,11 @@ public class SimpleTeleOp extends OpMode {
         boolean fault = flywheel.encoderFault();
         if (fault && !wasFault) flywheelFaults++;
         wasFault = fault;
-        if (fault || !flywheel.enabled()) {
-            telemetry.addLine("!! FLYWHEEL OFF (its encoder read about 0 while driven). Press A to restart it.");
+        if (fault) {
+            telemetry.addLine("!! ENCODER LOST (read about 0 while driven). Running OPEN LOOP: speed is a guess. "
+                    + "Check the shooter1 encoder cable. A = try the encoder again.");
+        } else if (!flywheel.enabled()) {
+            telemetry.addLine("!! FLYWHEEL OFF. Press A to restart it.");
         }
         double volts = battery == null ? Double.NaN : battery.getVoltage();
         if (!Double.isNaN(volts) && (Double.isNaN(minVolts) || volts < minVolts)) minVolts = volts;
@@ -175,6 +179,7 @@ public class SimpleTeleOp extends OpMode {
         intake.stop();
         flywheel.stop();
         Flywheel.FIXED_TICKS_PER_SEC = savedFixedTps;   // the other OpModes keep their own speed
+        Flywheel.openLoopOnFault = false;
     }
 
     private static double deadzone(double value) {

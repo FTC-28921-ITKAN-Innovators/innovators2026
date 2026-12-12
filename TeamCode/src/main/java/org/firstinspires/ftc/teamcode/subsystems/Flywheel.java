@@ -123,6 +123,14 @@ public class Flywheel {
     private boolean velocityControl = false;    // motor is in RUN_USING_ENCODER (HUB_PIDF)
     private boolean spinning = false;           // the motor is being driven (either control)
     private boolean encoderFault = false;
+    /**
+     * When the encoder fails: false = shut the wheel off (the safe default for every OpMode).
+     * true = keep running open loop at a power worked out from the wanted speed (no feedback),
+     * and call atSpeed() true 1.5 s after the fault, so the robot can still shoot.
+     */
+    public static boolean openLoopOnFault = false;
+    private final ElapsedTime sinceFault = new ElapsedTime();
+    private boolean openLoopWanted = false;
     private String faultReason = "";           // why the last encoder fault happened (for the Driver Station)
     private final Hybrid hybrid = new Hybrid();
     private double volts = Double.NaN;
@@ -190,6 +198,19 @@ public class Flywheel {
     }
 
     private void run(double wantedRpm) {
+        if (encoderFault && openLoopOnFault && enabled) {
+            // No speed feedback: send a fixed power for the wanted speed. The battery changes it, so
+            // the power is scaled up as the voltage drops. 0 still coasts.
+            openLoopWanted = wantedRpm > 0.0;
+            if (!openLoopWanted) {
+                coast();
+                return;
+            }
+            double maxTps = MAX_MOTOR_RPM * TICKS_PER_REV / 60.0;
+            spinning = true;   // (encoderSuspect() is not called again until A clears the fault)
+            setPower(Math.max(0.0, Math.min(1.0, FIXED_TICKS_PER_SEC / maxTps * 12.0 / batteryVolts())));
+            return;
+        }
         // BANG_BANG: every speed asked for (shot, idle) becomes the fixed one. 0 still coasts.
         if (CONTROL == Control.BANG_BANG && wantedRpm > 0.0) wantedRpm = fixedRpm();
         if (!enabled || encoderFault) {
@@ -238,9 +259,12 @@ public class Flywheel {
                     currentRpm(), sinceSpinUp.seconds(), lastPower, currentAmps(),
                     motor.isOverCurrent() ? ", OVER CURRENT" : "");
             encoderFault = true;
-            enabled = false;
-            targetRpm = 0.0;
-            coast();
+            sinceFault.reset();
+            if (!openLoopOnFault) {
+                enabled = false;
+                targetRpm = 0.0;
+                coast();
+            }
         }
     }
 
@@ -397,6 +421,7 @@ public class Flywheel {
     }
 
     public boolean atSpeed() {
+        if (encoderFault && openLoopOnFault) return enabled && openLoopWanted && sinceFault.seconds() > 1.5;
         return enabled && !encoderFault && targetRpm > 0
                 && Math.abs(currentRpm() - targetRpm) <= READY_TOLERANCE_RPM;
     }
