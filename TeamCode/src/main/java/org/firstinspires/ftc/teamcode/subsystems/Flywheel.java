@@ -123,6 +123,7 @@ public class Flywheel {
     private boolean velocityControl = false;    // motor is in RUN_USING_ENCODER (HUB_PIDF)
     private boolean spinning = false;           // the motor is being driven (either control)
     private boolean encoderFault = false;
+    private String faultReason = "";           // why the last encoder fault happened (for the Driver Station)
     private final Hybrid hybrid = new Hybrid();
     private double volts = Double.NaN;
     private final ElapsedTime sinceSpinUp = new ElapsedTime();
@@ -232,6 +233,10 @@ public class Flywheel {
         }
         if (encoderSuspect()) {
             // With no speed feedback both controls go to full power: shut it down
+            faultReason = String.format(java.util.Locale.US,
+                    "read %.0f rpm, %.1f s after spin-up, power was %.2f, %.1f A%s",
+                    currentRpm(), sinceSpinUp.seconds(), lastPower, currentAmps(),
+                    motor.isOverCurrent() ? ", OVER CURRENT" : "");
             encoderFault = true;
             enabled = false;
             targetRpm = 0.0;
@@ -335,6 +340,28 @@ public class Flywheel {
 
     /** True after the flywheel shut itself off because its encoder read ~0 or backwards. A clears it. */
     public boolean encoderFault() { return encoderFault; }
+
+    /**
+     * A full restart of the motor, the same as INIT does it: the hub port is enabled again (it can
+     * switch a motor off after too much current), the encoder is zeroed and the mode set again, and
+     * the fault is cleared. Call it from the A button when the shooter has stopped. The wheel is
+     * enabled again too, so it idles at once.
+     */
+    public void reset() {
+        motor.setMotorEnable();
+        motor.setPower(0.0);
+        motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        velocityControl = false;
+        spinning = false;
+        lastPower = Double.NaN;
+        lastCommandedTps = Double.NaN;
+        hybrid.reset();
+        encoderFault = false;
+        enabled = true;
+    }
+    /** What the speed and power were when the last encoder fault tripped (empty if none yet). */
+    public String faultReason() { return faultReason; }
 
     /** Turn off and coast down right away (no update() call needed). */
     public void stop() {

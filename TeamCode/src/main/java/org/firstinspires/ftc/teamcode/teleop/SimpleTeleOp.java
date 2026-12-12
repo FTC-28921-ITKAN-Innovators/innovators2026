@@ -5,6 +5,8 @@ import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
@@ -23,7 +25,7 @@ import java.util.Locale;
  *   Right stick X       turn
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
- *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1000 ticks/s).
+ *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1025 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel slows to its idle speed (750 ticks/s).
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
@@ -45,7 +47,7 @@ public class SimpleTeleOp extends OpMode {
     /** Speed while NOT shooting (the flywheel idles here from Start). */
     public static double IDLE_TPS = 750.0;
     /** Speed while shooting. The D-pad changes it while the TeleOp runs. */
-    public static double SHOOT_TPS = 1000.0;
+    public static double SHOOT_TPS = 1025.0;
     /** How much one D-pad press changes the shoot speed, ticks per second. */
     public static double TPS_STEP = 50.0;
     private double shootTps = SHOOT_TPS;
@@ -64,6 +66,11 @@ public class SimpleTeleOp extends OpMode {
     private boolean flowerDown = false;
     private boolean blockerOpen = false;
     private boolean feeding = false;
+    private final ElapsedTime sinceBlockerSend = new ElapsedTime();
+    private VoltageSensor battery;
+    private double minVolts = Double.NaN;       // lowest battery voltage seen this run (brownout check)
+    private int flywheelFaults = 0;             // how many times the flywheel shut itself off this run
+    private boolean wasFault = false;
 
     @Override
     public void init() {
@@ -72,6 +79,7 @@ public class SimpleTeleOp extends OpMode {
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
         flywheel = new Flywheel(hardwareMap);
+        battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
         // No position is sent here: servos must not move during INIT.
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
         blocker = hardwareMap.get(Servo.class, Blocker.HARDWARE_NAME);
@@ -100,8 +108,7 @@ public class SimpleTeleOp extends OpMode {
         // A: the flywheel shuts itself off if its encoder reads about zero while it is driven (so it can't
         // run at full power forever). This brings it back, without restarting the robot.
         if (gamepad1.aWasPressed()) {
-            flywheel.clearFault();
-            flywheel.setEnabled(true);
+            flywheel.reset();   // like INIT: motor port on, encoder zeroed, fault cleared, enabled
         }
 
         // D-pad: change the shoot speed
@@ -127,11 +134,13 @@ public class SimpleTeleOp extends OpMode {
         else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.outtake();
         else intake.stop();
 
-        // Blocker: open only while feeding a shot
+        // Blocker: open only while feeding a shot. The position is sent again every 0.25 s, so if the hub
+        // ever resets or misses a command the servo still gets to the right place.
         boolean open = feeding;
-        if (open != blockerOpen) {
+        if (open != blockerOpen || sinceBlockerSend.seconds() > 0.25) {
             blockerOpen = open;
             blocker.setPosition(open ? Blocker.OPEN_POS : Blocker.CLOSED_POS);
+            sinceBlockerSend.reset();
         }
 
         // Flower: Y flips it
@@ -143,9 +152,17 @@ public class SimpleTeleOp extends OpMode {
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
                 flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : "idle");
-        if (flywheel.encoderFault() || !flywheel.enabled()) {
+        boolean fault = flywheel.encoderFault();
+        if (fault && !wasFault) flywheelFaults++;
+        wasFault = fault;
+        if (fault || !flywheel.enabled()) {
             telemetry.addLine("!! FLYWHEEL OFF (its encoder read about 0 while driven). Press A to restart it.");
         }
+        double volts = battery == null ? Double.NaN : battery.getVoltage();
+        if (!Double.isNaN(volts) && (Double.isNaN(minVolts) || volts < minVolts)) minVolts = volts;
+        telemetry.addData("Battery", "%.1f V (lowest this run %.1f V)", volts, minVolts);
+        telemetry.addData("Flywheel stops", "%d  (last: %s)", flywheelFaults,
+                flywheel.faultReason().isEmpty() ? "none" : flywheel.faultReason());
         telemetry.addData("Shoot speed (D-pad)", "%.0f ticks/s   idle %.0f ticks/s", shootTps, IDLE_TPS);
         telemetry.addData("Blocker", String.format(Locale.US, "%s (%.3f)",
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
