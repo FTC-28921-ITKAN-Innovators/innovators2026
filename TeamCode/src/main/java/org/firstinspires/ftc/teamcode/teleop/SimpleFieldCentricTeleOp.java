@@ -70,7 +70,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
      * intake side. The robot's front is the side stick up drives in the robot-centric TeleOp.
      * *** If the intake is not on the front, change this number. ***
      */
-    public static double INTAKE_SIDE_DEG = 0.0;
+    public static double INTAKE_SIDE_DEG = 180.0;
     private double driverForward = 0.0;        // heading that counts as "stick up" (radians)
     private int yPresses = 0;                   // how many Y presses the code has seen (for checking the controller)
     private boolean blockerOpen = false;
