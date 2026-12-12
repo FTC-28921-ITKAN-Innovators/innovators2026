@@ -62,6 +62,7 @@ public class SimpleTeleOp extends OpMode {
     private Servo flower;
     private Servo blocker;
     private boolean flowerDown = false;
+    private int yPresses = 0;                   // how many Y presses the code has seen (for checking the controller)
     private boolean blockerOpen = false;
     private boolean feeding = false;
     private final ElapsedTime sinceBlockerSend = new ElapsedTime();
@@ -143,6 +144,7 @@ public class SimpleTeleOp extends OpMode {
 
         // Flower: Y flips it
         if (gamepad1.yWasPressed()) {
+            yPresses++;
             flowerDown = !flowerDown;
             flower.setPosition(flowerDown ? Flower.POSITION_B : Flower.POSITION_A);
         }
@@ -169,6 +171,7 @@ public class SimpleTeleOp extends OpMode {
                 blockerOpen ? "OPEN" : "closed", blockerOpen ? Blocker.OPEN_POS : Blocker.CLOSED_POS));
         telemetry.addData("Flower", String.format(Locale.US, "%s (%.3f)",
                 flowerDown ? "DOWN" : "up", flowerDown ? Flower.POSITION_B : Flower.POSITION_A));
+        telemetry.addData("Y button / Y presses", "%s / %d", gamepad1.y ? "HELD" : "not pressed", yPresses);
     }
 
     @Override
