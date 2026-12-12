@@ -116,7 +116,7 @@ The driver and the operator both change the same aim adjustment, which shows on 
 | Y | Flower mech up / down |
 | A | **Restart the flywheel** if it shut itself off. It does that when its encoder reads about 0 while it is being driven; the Driver Station then shows "FLYWHEEL OFF". No robot restart needed |
 
-**The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it has **no idle** (the flywheel is off until you hold shoot), and **shoots at 1025 ticks/s** (the D-pad changes it while you drive; it starts at 1025 again next run). It is bang-bang: full power under the speed, off above it.
+**The flywheel has its own speeds here** (temporary, set at the top of `SimpleTeleOp.java`; every other TeleOp and auto uses `Flywheel.FIXED_TICKS_PER_SEC`): it has **no idle** (the flywheel is off until you hold shoot), and **shoots at 1000 ticks/s** (the D-pad changes it while you drive; it starts at 1000 again next run). It is bang-bang: full power under the speed, off above it.
 
 It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0**, where it starts, and down **0.4**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.500**). The turret servos get no power here, so the turret is free to turn.
 

@@ -15,7 +15,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * Put the robot where it can score from, facing the way it should drive forward (forward = the robot's
  * front, the same as pushing the left stick up in TeleOp). Then press Start. It does this, in order:
  *   1. Spins the flywheel up to SHOOT_TPS (bang-bang: full power under the speed, off above it).
- *   2. Opens the blocker and runs the intake for FEED_SEC to push the balls in.
+ *   2. Opens the blocker, waits GATE_OPEN_DELAY_SEC, then runs the intake for FEED_SEC to push the balls in.
  *   3. Stops the flywheel and the intake, closes the blocker.
  *   4. Drives forward at DRIVE_POWER for DRIVE_SEC.
  *
@@ -28,7 +28,7 @@ public class SimpleAuton extends LinearOpMode {
 
     // ---- Shooting ----
     /** Flywheel speed, ticks per second (28 ticks = 1 turn of the motor). */
-    static final double SHOOT_TPS = 1025;
+    static final double SHOOT_TPS = 1000;
     /** "At speed" from here up. */
     static final double READY_TPS = SHOOT_TPS - 50;
     /** If the flywheel is not at speed after this long, feed anyway (so it still drives forward), seconds. */
@@ -36,6 +36,8 @@ public class SimpleAuton extends LinearOpMode {
     /** How long to feed the balls in, seconds. */
     static final double FEED_SEC = 3.0;
     static final double FEED_POWER = 0.8;
+    /** The gate opens first. The intake / transfer starts this long after, seconds. */
+    static final double GATE_OPEN_DELAY_SEC = 0.3;
 
     // ---- Driving ----
     /** Forward power, 0 to 1. */
@@ -100,6 +102,10 @@ public class SimpleAuton extends LinearOpMode {
 
             // 2. Feed the balls in
             blocker.setPosition(BLOCKER_OPEN);
+            timer.reset();
+            while (opModeIsActive() && timer.seconds() < GATE_OPEN_DELAY_SEC) {
+                holdFlywheel("Opening the gate");
+            }
             setIntake(FEED_POWER);
             timer.reset();
             while (opModeIsActive() && timer.seconds() < FEED_SEC) {

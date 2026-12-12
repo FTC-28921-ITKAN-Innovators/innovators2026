@@ -25,7 +25,7 @@ import java.util.Locale;
  *   Right stick X       turn
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
- *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1025 ticks/s).
+ *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1000 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel switches off (no idle).
  *   D-pad up / down     shoot speed +50 / -50 ticks/s (shown on the Driver Station)
@@ -45,7 +45,7 @@ public class SimpleTeleOp extends OpMode {
      * and the lines that use them (savedFixedTps, in init, loop and stop).
      */
     /** Speed while shooting. The D-pad changes it while the TeleOp runs. */
-    public static double SHOOT_TPS = 1025.0;
+    public static double SHOOT_TPS = 1000.0;
     /** How much one D-pad press changes the shoot speed, ticks per second. */
     public static double TPS_STEP = 50.0;
     private double shootTps = SHOOT_TPS;
@@ -65,6 +65,10 @@ public class SimpleTeleOp extends OpMode {
     private int yPresses = 0;                   // how many Y presses the code has seen (for checking the controller)
     private boolean blockerOpen = false;
     private boolean feeding = false;
+    /** The gate opens first. The intake / transfer starts feeding only this long after (seconds). */
+    public static double GATE_OPEN_DELAY_SEC = 0.3;
+    private boolean wasFeeding = false;
+    private final ElapsedTime sinceFeedStart = new ElapsedTime();
     private final ElapsedTime sinceBlockerSend = new ElapsedTime();
     private VoltageSensor battery;
     private double minVolts = Double.NaN;       // lowest battery voltage seen this run (brownout check)
@@ -127,8 +131,15 @@ public class SimpleTeleOp extends OpMode {
             feeding = false;
         }
 
+        // The gate opens the moment feeding starts, but the intake / transfer waits GATE_OPEN_DELAY_SEC
+        if (feeding && !wasFeeding) sinceFeedStart.reset();
+        wasFeeding = feeding;
+
         // Intake: hold the right trigger (or feeding a shot). Left trigger: outtake
-        if (feeding) intake.feed();
+        if (feeding) {
+            if (sinceFeedStart.seconds() >= GATE_OPEN_DELAY_SEC) intake.feed();
+            else intake.stop();   // gate still opening: don't push balls into it yet
+        }
         else if (gamepad1.right_trigger > TRIGGER_PRESSED) intake.intake();
         else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.outtake();
         else intake.stop();
