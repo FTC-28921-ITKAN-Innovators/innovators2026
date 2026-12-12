@@ -98,7 +98,7 @@ public class OneFileTeleOpV2 extends OpMode {
         // Drive (mecanum)
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
-        double turn = gamepad1.right_stick_x;
+        double turn = -gamepad1.right_stick_x;
         double max = Math.max(1.0, Math.abs(forward) + Math.abs(strafe) + Math.abs(turn));
         fl.setPower((forward + strafe + turn) / max);
         bl.setPower((forward - strafe + turn) / max);

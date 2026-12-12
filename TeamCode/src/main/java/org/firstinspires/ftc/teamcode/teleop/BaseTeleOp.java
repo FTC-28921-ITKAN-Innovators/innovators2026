@@ -332,11 +332,12 @@ public abstract class BaseTeleOp extends OpMode {
         double scale = gamepad1.left_stick_button ? PRECISION_SCALE : 1.0;
         boolean aiming = !Double.isNaN(aimTurn);
 
-        // Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated.
-        // (Tested on the robot with all four drive motors reversed in pedro/Constants.java.)
+        // Pedro: +strafe = left, +turn = counterclockwise, so the strafe axis is negated.
+        // The turn axis is NOT negated: the team found the turning flipped (right stick right
+        // must turn the robot clockwise), so it was flipped back. Check it on the robot.
         double forward = deadzone(-gamepad1.left_stick_y) * scale;
         double strafe = deadzone(-gamepad1.left_stick_x) * scale;
-        double turn = aiming ? aimTurn : deadzone(-gamepad1.right_stick_x) * scale * TURN_SCALE;
+        double turn = aiming ? aimTurn : deadzone(gamepad1.right_stick_x) * scale * TURN_SCALE;
 
         DrivePowers powers = fieldCentric()
                 ? ManualDrive.fieldCentric(forward, strafe, turn, follower.pose().heading() - driverForward)
