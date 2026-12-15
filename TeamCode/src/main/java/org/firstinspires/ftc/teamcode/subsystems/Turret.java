@@ -398,6 +398,14 @@ public class Turret {
 
     public void stop() { setPower(0.0); }
 
+    /** Turret Tuner only: send a plain servo power (positive = left). Stops at the limits. */
+    public void testPower(double power) {
+        double now = angle();
+        if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
+        loopTimer.reset();   // so the next update() doesn't see one very long loop
+        setPower(Range.clip(power, -1.0, 1.0));
+    }
+
     private void setPower(double power) {
         if (Math.abs(power - lastPower) < 0.005) return;   // skip tiny changes, saves loop time
         for (CRServo servo : servos) servo.setPower(power);

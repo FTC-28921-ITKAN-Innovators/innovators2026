@@ -336,6 +336,29 @@ How to use it:
 
 **If the servo goes limp** (you can turn it by hand, and it's silent): the hub may have turned that port off, usually because the servo stalled pushing against a hard stop. Pick a position away from the stop (D-pad, X or Y), or press B to send the position again. Every move turns the output back on. If a held trigger makes the D-pad seem to do nothing, that's the tiny 0.001 steps: let go of the triggers.
 
+### Turret Tuner
+
+Tunes the turret from gamepad 1, without putting new code on the robot. Point the turret **straight** (out the right side) before the first INIT after the robot powers on.
+
+Before Start, turn the turret left by hand: the angle must go **up**. If it goes down, set `ENCODER_SIGN` to `-1` first.
+
+| Button (gamepad 1) | What it does |
+| --- | --- |
+| A | Next mode: POWER, AIM, TRACK |
+| D-pad left / right | Pick a number |
+| D-pad up / down | Change it |
+| Y | Clear a turret fault |
+| Left / right bumper (hold, POWER) | Turn left / right at `TEST_POWER` |
+| X / B (AIM) | Move the target 30° left / right |
+| Sticks (TRACK) | Drive; the turret keeps pointing at one spot 48 in away |
+| X (TRACK) | Pick a new spot, where the turret points now |
+
+1. **POWER** (nothing moves by itself): raise `TEST_POWER` until holding a bumper just moves the turret. Set `STALL_DEADBAND` to that number and `KS` a little under it. Left bumper must turn it **left**.
+2. **AIM** (robot doesn't drive): press X and B. Raise `KP` if it's slow. Raise `KD` if it swings past.
+3. **TRACK:** spin the robot in place and tune `ROBOT_TURN_FF`. Then drive sideways past the spot and tune `DRIVE_FF`. Raise if the turret lags, lower if it gets ahead. Spinning a lot makes the turret wrap round at the back; that's normal.
+
+Copy your numbers into `subsystems/Turret.java`. They're lost when the robot is powered off or new code is installed.
+
 ### Flywheel Idle Test
 
 Should the flywheel idle (spin slowly between shots), and how fast? There are three choices:
