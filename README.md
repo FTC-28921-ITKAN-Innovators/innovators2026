@@ -63,7 +63,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 | Left bumper (hold) | Outtake (spit balls out) |
 | **Right trigger** (hold) | **Shoot**: spins the flywheel up from its idle speed to the shot's speed, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
 | A | Flywheel on/off. It starts **on** and idles at 2500 rpm (`Flywheel.IDLE_RPM`) whenever you aren't shooting, so a shot only has a little way to spin up |
-| D-pad up / down | Flywheel speed +100 / -100 RPM (added to the speed the shot table picks) |
+| D-pad up / down | Turret TeleOps: flywheel speed +25 / -25 ticks per second on top of the [distance table](#the-distance-table). B resets it |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Y | Clear a turret fault |
@@ -160,6 +160,20 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
   - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret straight (out the right side) and hold the right stick button for 1 s.
+
+### The distance table
+
+The four turret TeleOps pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The autos still use one speed (1400).
+
+**The numbers in it are guesses until you measure them.** Run **Distance Table Tuner (Blue)** or **(Red)** in the *Test* group. It drives and aims like the turret TeleOp.
+
+1. Start the robot on the auto start spot, so it knows where it is.
+2. Park. Hold right trigger and press D-pad up / down until shots go in.
+3. Press **X** to save. It replaces any row within 5 in. (B undoes a change you haven't saved.)
+4. Repeat every 12 in or so.
+5. Copy the two lines on the screen into `DistanceTable.java`. They're lost when the robot is powered off or new code is installed.
+
+The robot only shoots from 33 to 110 in.
 
 ### How the flywheel holds its speed
 

@@ -197,6 +197,15 @@ public class Flywheel {
         run(IDLE_RPM);
     }
 
+    private double bangTarget = Double.NaN;
+
+    /** BANG_BANG only: hold this speed (ticks/s) instead of FIXED_TICKS_PER_SEC. Turret TeleOps use it. */
+    public void setBangTarget(double ticksPerSec) { bangTarget = ticksPerSec; }
+
+    private double bangTicks() {
+        return Double.isNaN(bangTarget) ? FIXED_TICKS_PER_SEC : bangTarget;
+    }
+
     private void run(double wantedRpm) {
         if (encoderFault && openLoopOnFault && enabled) {
             // No speed feedback: send a fixed power for the wanted speed. The battery changes it, so
@@ -210,11 +219,11 @@ public class Flywheel {
             }
             double maxTps = MAX_MOTOR_RPM * TICKS_PER_REV / 60.0;
             spinning = true;   // (encoderSuspect() is not called again until A clears the fault)
-            setPower(Math.max(0.0, Math.min(1.0, FIXED_TICKS_PER_SEC / maxTps * 12.0 / batteryVolts())));
+            setPower(Math.max(0.0, Math.min(1.0, bangTicks() / maxTps * 12.0 / batteryVolts())));
             return;
         }
         // BANG_BANG: every speed asked for (shot, idle) becomes the fixed one. 0 still coasts.
-        if (CONTROL == Control.BANG_BANG && wantedRpm > 0.0) wantedRpm = fixedRpm();
+        if (CONTROL == Control.BANG_BANG && wantedRpm > 0.0) wantedRpm = bangTicks() * 60.0 / TICKS_PER_REV * GEAR_RATIO;
         if (!enabled || encoderFault) {
             targetRpm = 0.0;   // turned off, or the encoder failed: coast
         } else {
@@ -237,7 +246,7 @@ public class Flywheel {
         if (CONTROL == Control.BANG_BANG) {
             leaveVelocityMode();
             // Full power while slower than the fixed speed, off (coast) while faster
-            setPower(bangBangPower(motor.getVelocity(), FIXED_TICKS_PER_SEC));
+            setPower(bangBangPower(motor.getVelocity(), bangTicks()));
         } else if (CONTROL == Control.HUB_PIDF) {
             if (!velocityControl) {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);

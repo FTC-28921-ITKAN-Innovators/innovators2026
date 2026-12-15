@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.FieldConstants;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.shooting.DistanceTable;
 import org.firstinspires.ftc.teamcode.shooting.ShotCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
@@ -40,8 +41,9 @@ import java.util.List;
  *                       or the shot isn't possible (too close to the HIVE, too far, moving
  *                       in a way that can't score), feeding stops and the blocker closes.
  *   A                   flywheel on/off (it starts on and idles at Flywheel.IDLE_RPM, 2500)
- *   D-pad up / down     flywheel speed +/- 100 RPM (on top of the distance-based speed)
- *   B                   reset the flywheel speed adjustment to 0
+ *   D-pad up / down     turret TeleOps: speed +/- 25 ticks/s on top of DistanceTable
+ *                       (no-turret TeleOps: +/- 100 RPM, ignored while bang-bang)
+ *   B                   reset the speed adjustment to 0
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
  *   Y                   clear a turret fault
  *   Left stick button   precision driving (hold to slow down)
@@ -103,6 +105,11 @@ public abstract class BaseTeleOp extends OpMode {
     private Flower flower;
     private ShotCalculator shotCalculator;
 
+    /** Turret TeleOps: D-pad up / down change the table speed by this much (ticks/s). */
+    private static final double TICKS_STEP = 25.0;
+    private double ticksTrim = 0.0;
+    private boolean saveRow = false;   // Distance Table Tuner: X was pressed
+
     private boolean autoHold = START_AUTO_HOLD;
     private double driverForward = 0.0;
     private boolean turretWasZeroedHere = false;
@@ -155,6 +162,16 @@ public abstract class BaseTeleOp extends OpMode {
      */
     protected boolean simpleShoot() {
         return false;
+    }
+
+    /** true = Distance Table Tuner: X saves a table row (instead of auto-hold). */
+    protected boolean tableTuner() {
+        return false;
+    }
+
+    /** The turret TeleOps pick the flywheel speed from DistanceTable. */
+    private boolean distanceSpeed() {
+        return !fixedShooter() && !simpleShoot();
     }
 
     @Override
@@ -255,15 +272,26 @@ public abstract class BaseTeleOp extends OpMode {
             if (simpleShoot()) turret.stop();   // no auto-aim: the turret stays where it is
             else turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         }
+        if (saveRow && Double.isFinite(shot.distanceIn)) {
+            DistanceTable.save(shot.distanceIn, DistanceTable.ticksFor(shot.distanceIn) + ticksTrim);
+            ticksTrim = 0.0;
+        }
+        saveRow = false;
+        if (distanceSpeed() && Double.isFinite(shot.distanceIn)) {
+            flywheel.setBangTarget(DistanceTable.ticksFor(shot.distanceIn) + ticksTrim);
+        }
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
 
-        addTelemetry(pose, shot);
+        if (tableTuner()) addTunerTelemetry(shot); else addTelemetry(pose, shot);
     }
 
     private void handleButtons() {
         // Drive
-        if (gamepad1.xWasPressed()) { autoHold = !autoHold; gamepad1.rumble(RUMBLE_MS); }
+        if (gamepad1.xWasPressed()) {
+            if (tableTuner()) saveRow = true; else autoHold = !autoHold;
+            gamepad1.rumble(RUMBLE_MS);
+        }
         // Both are read every loop so one press can't count twice (they're the same button
         // on a PS controller: "options" is the PS name for "start")
         boolean optionsPressed = gamepad1.optionsWasPressed();
@@ -275,9 +303,13 @@ public abstract class BaseTeleOp extends OpMode {
 
         // Flywheel
         if (gamepad1.aWasPressed()) flywheel.toggle();
-        if (gamepad1.dpadUpWasPressed()) flywheel.increaseRpm();
-        if (gamepad1.dpadDownWasPressed()) flywheel.decreaseRpm();
-        if (gamepad1.bWasPressed()) flywheel.resetRpmOffset();
+        if (gamepad1.dpadUpWasPressed()) {
+            if (distanceSpeed()) ticksTrim += TICKS_STEP; else flywheel.increaseRpm();
+        }
+        if (gamepad1.dpadDownWasPressed()) {
+            if (distanceSpeed()) ticksTrim -= TICKS_STEP; else flywheel.decreaseRpm();
+        }
+        if (gamepad1.bWasPressed()) { flywheel.resetRpmOffset(); ticksTrim = 0.0; }
 
         // Flower mech
         if (gamepad1.rightBumperWasPressed()) flower.toggle();
@@ -437,6 +469,23 @@ public abstract class BaseTeleOp extends OpMode {
         wasAtSpeed = atSpeed;
     }
 
+    /** A short screen for the Distance Table Tuner, so the table fits. */
+    private void addTunerTelemetry(ShotCalculator.Solution shot) {
+        if (turret.fault() != null) telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
+        if (flywheel.encoderFault()) telemetry.addLine("!! ENCODER LOST: press A to retry");
+        telemetry.addData("Distance", "%.0f in", shot.distanceIn);
+        telemetry.addData("Speed", "%.0f ticks/s (table %+.0f)  actual %.0f",
+                DistanceTable.ticksFor(shot.distanceIn) + ticksTrim, ticksTrim,
+                flywheel.currentTicksPerSec());
+        telemetry.addData("Turret", turret.onTarget() ? "ON TARGET" : "aiming");
+        if (!shot.valid) telemetry.addData("Won't feed", shot.problem);
+        telemetry.addLine();
+        telemetry.addLine("D-pad up/down: speed   X: save   B: undo change");
+        telemetry.addData("DISTANCE_IN", DistanceTable.list(DistanceTable.DISTANCE_IN));
+        telemetry.addData("TICKS_PER_SEC", DistanceTable.list(DistanceTable.TICKS_PER_SEC));
+        telemetry.update();
+    }
+
     private void addTelemetry(Pose pose, ShotCalculator.Solution shot) {
         if (turret != null && turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
@@ -475,6 +524,11 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Intake", intake.state());
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
         telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");
+        if (distanceSpeed()) {
+            telemetry.addData("Flywheel speed", "%.0f in: %.0f ticks/s (table %.0f %+.0f)",
+                    shot.distanceIn, DistanceTable.ticksFor(shot.distanceIn) + ticksTrim,
+                    DistanceTable.ticksFor(shot.distanceIn), ticksTrim);
+        }
         if (shot.valid) {
             telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",
                     shot.distanceIn, shot.rpm + flywheel.rpmOffset(), shot.minRpm + flywheel.rpmOffset(),
