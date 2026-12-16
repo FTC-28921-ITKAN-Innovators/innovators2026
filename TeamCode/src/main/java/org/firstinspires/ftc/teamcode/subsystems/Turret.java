@@ -83,9 +83,9 @@ public class Turret {
     public static double PIVOT_LEFT_IN = 0.0;
 
     // ---- Controller (TODO: tune) ----
-    public static double KP = 0.004;          // power per degree of error
+    public static double KP = 0.002;          // power per degree of error
     public static double KD = 0.0;            // power per (degree/second) of turret speed
-    public static double KS = 0.0;            // power to overcome friction (ramped in near target)
+    public static double KS = 0.035;          // power to overcome friction (ramped in near target)
     /**
      * Counter-rotate while the robot spins. 1.0 = exactly the robot's turn rate, assuming the
      * servos reach their free speed. Raise it a little (e.g. 1.15) if the turret trails while the
