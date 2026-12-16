@@ -12,8 +12,8 @@ import com.qualcomm.robotcore.util.Range;
 /**
  * Turret: 4 SWYFT continuous-rotation servos (28T) drive the 56T turret gear.
  * A REV Through Bore Encoder V2 on a 26T gear meshes with the turret gear. Its cable goes in the
- * Control Hub's encoder port 0, next to the back-left drive motor, so it is read through that motor
- * (ENCODER_NAME = "bl"): a port has only one name. The turret only READS that count. It never
+ * Control Hub's encoder port 3, next to the front-right drive motor, so it is read through that motor
+ * (ENCODER_NAME = "fr"): a port has only one name. The turret only READS that count. It never
  * resets it or changes the motor's mode, because that motor drives the robot.
  *
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
@@ -43,9 +43,9 @@ public class Turret {
 
     /**
      * Name of the motor whose encoder port the turret encoder is plugged into: the Control Hub's
-     * port 0, which is the back-left drive motor. Only its encoder count is read.
+     * port 3, which is the front-right drive motor. Only its encoder count is read.
      */
-    public static String ENCODER_NAME = "bl";
+    public static String ENCODER_NAME = "fr";
 
     // ---- Directions (TODO: check on the robot) ----
     /** +1 or -1 so that turning the turret LEFT makes the angle go UP. */

@@ -57,7 +57,7 @@ public class TurretTuner extends OpMode {
             "turret3: Expansion Hub servo port 2", "turret4: Expansion Hub servo port 4"};
     private static final String[] ENCODER_MOTORS = {"bl", "fl", "fr", "br", "shooter1"};
     private static final String[] ENCODER_NOTES = {
-            "bl = TURRET encoder (Control Hub encoder port 0)", "fl", "fr", "br", "shooter1 (shooter motor)"};
+            "bl", "fl", "fr = TURRET encoder (Control Hub encoder port 3)", "br", "shooter1 (shooter motor)"};
     private double testPower = 0.07;   // smallest smooth power measured on the robot; POWER and SERVOS modes only
     private double aimDeg = Turret.STRAIGHT_DEG;   // AIM mode target, degrees from the robot's front
     private Pose spot;                             // the point AIM and TRACK aim at
