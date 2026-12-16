@@ -85,7 +85,7 @@ public class Turret {
     // ---- Controller (TODO: tune) ----
     public static double KP = 0.02;           // power per degree of error
     public static double KD = 0.0008;         // power per (degree/second) of turret speed
-    public static double KS = 0.04;           // power to overcome friction (ramped in near target)
+    public static double KS = 0.07;           // power to overcome friction (ramped in near target)
     /**
      * Counter-rotate while the robot spins. 1.0 = exactly the robot's turn rate, assuming the
      * servos reach their free speed. Raise it a little (e.g. 1.15) if the turret trails while the
@@ -110,7 +110,7 @@ public class Turret {
     // Stall: the power sent should have moved the turret STALL_EXPECTED_DEG by now, but the
     // encoder moved less than STALL_MIN_DEG (and at least STALL_TIME_SEC has passed).
     /** TODO: set to the smallest power that just starts the turret moving. */
-    public static double STALL_DEADBAND = 0.08;
+    public static double STALL_DEADBAND = 0.06;
     public static double STALL_EXPECTED_DEG = 20.0;
     public static double STALL_TIME_SEC = 0.5;
     public static double STALL_MIN_DEG = 1.0;
