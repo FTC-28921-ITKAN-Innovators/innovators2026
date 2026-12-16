@@ -109,8 +109,8 @@ public class Turret {
     // ---- Fault detection ----
     // Stall: the power sent should have moved the turret STALL_EXPECTED_DEG by now, but the
     // encoder moved less than STALL_MIN_DEG (and at least STALL_TIME_SEC has passed).
-    /** TODO: set to the smallest power that just starts the turret moving. */
-    public static double STALL_DEADBAND = 0.06;
+    /** Powers up to this never count as a stall. The turret starts moving at about 0.06; this is higher so friction near the target does not set off a false alarm. */
+    public static double STALL_DEADBAND = 0.12;
     public static double STALL_EXPECTED_DEG = 20.0;
     public static double STALL_TIME_SEC = 0.5;
     public static double STALL_MIN_DEG = 1.0;
