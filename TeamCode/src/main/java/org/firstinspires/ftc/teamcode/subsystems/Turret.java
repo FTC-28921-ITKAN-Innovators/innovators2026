@@ -406,6 +406,23 @@ public class Turret {
         setPower(Range.clip(power, -1.0, 1.0));
     }
 
+    /**
+     * Turret Tuner only: run ONE servo (0 to 3 = turret1 to turret4) at a plain power, the others
+     * off. Positive = left. Stops at the limits like testPower.
+     */
+    public void testServo(int index, double power) {
+        double now = angle();
+        if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
+        loopTimer.reset();
+        for (int i = 0; i < servos.length; i++) {
+            servos[i].setPower(i == index ? Range.clip(power, -1.0, 1.0) : 0.0);
+        }
+        lastPower = Double.NaN;   // the next setPower() must send again
+    }
+
+    /** The last power sent to the servos, for telemetry (NaN before the first one). */
+    public double lastPowerSent() { return lastPower; }
+
     private void setPower(double power) {
         if (Math.abs(power - lastPower) < 0.005) return;   // skip tiny changes, saves loop time
         for (CRServo servo : servos) servo.setPower(power);

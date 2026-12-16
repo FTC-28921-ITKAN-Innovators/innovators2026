@@ -472,7 +472,7 @@ public abstract class BaseTeleOp extends OpMode {
     /** A short screen for the Distance Table Tuner, so the table fits. */
     private void addTunerTelemetry(ShotCalculator.Solution shot) {
         if (turret.fault() != null) telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
-        if (flywheel.encoderFault()) telemetry.addLine("!! ENCODER LOST: press A to retry");
+        if (flywheel.encoderFault()) telemetry.addLine("!! ENCODER LOST: press A to retry. " + flywheel.faultReason());
         telemetry.addData("Distance", "%.0f in", shot.distanceIn);
         telemetry.addData("Speed", "%.0f ticks/s (table %+.0f)  actual %.0f",
                 DistanceTable.ticksFor(shot.distanceIn) + ticksTrim, ticksTrim,
@@ -493,6 +493,7 @@ public abstract class BaseTeleOp extends OpMode {
         if (flywheel.encoderFault()) {
             telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM or backwards. Check the encoder cable "
                     + "(Expansion Hub encoder port 2). Press shoot again or A to retry");
+            telemetry.addData("Fault was", flywheel.faultReason());
         }
         telemetry.addData("Drive", "%s, auto-hold %s",
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");

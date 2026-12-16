@@ -16,13 +16,16 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  * right side) at the first INIT after the robot powers on.
  *
  * Gamepad 1
- *   A                   next mode: POWER, AIM, TRACK (starts in POWER, where nothing moves by itself)
+ *   A                   next mode: POWER, SERVOS, AIM, TRACK (starts in POWER, where nothing moves by itself)
  *   D-pad left / right  pick a number
  *   D-pad up / down     change it
  *   Y                   clear a turret fault
  *
  *   POWER   hold left bumper = turn left at TEST_POWER, right bumper = turn right.
  *           Finds STALL_DEADBAND and KS.
+ *   SERVOS  check each servo and encoder. D-pad left / right picks the servo (turret1 to 4), D-pad
+ *           up / down changes TEST_POWER. Hold LB = that servo left, RB = right. Hold X = all four
+ *           left, B = all four right. Shows every servo's power and the encoder counts.
  *   AIM     the robot doesn't drive. X / B move the target 30 degrees left / right. Tunes KP, KD, KS.
  *   TRACK   drive with the sticks; the turret keeps pointing at a spot 48 in away.
  *           X picks a new spot (where the turret points now). Tunes ROBOT_TURN_FF and DRIVE_FF.
@@ -32,7 +35,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @TeleOp(name = "Turret Tuner", group = "Test")
 public class TurretTuner extends OpMode {
 
-    private enum Mode { POWER, AIM, TRACK }
+    private enum Mode { POWER, SERVOS, AIM, TRACK }
 
     private static final String[] NAMES = {
             "TEST_POWER", "STALL_DEADBAND", "KS", "KP", "KD", "ROBOT_TURN_FF", "DRIVE_FF"};
@@ -47,7 +50,15 @@ public class TurretTuner extends OpMode {
 
     private Mode mode = Mode.POWER;
     private int selected = 0;
-    private double testPower = 0.04;
+    private int servoPick = 0;                     // SERVOS mode: 0 to 3 = turret1 to turret4
+    private final double[] servoPower = new double[4];
+    private static final String[] SERVO_PORTS = {
+            "turret1: Control Hub servo port 4", "turret2: Control Hub servo port 2",
+            "turret3: Expansion Hub servo port 2", "turret4: Expansion Hub servo port 4"};
+    private static final String[] ENCODER_MOTORS = {"bl", "fl", "fr", "br", "shooter1"};
+    private static final String[] ENCODER_NOTES = {
+            "bl = TURRET encoder (Control Hub encoder port 0)", "fl", "fr", "br", "shooter1 (shooter motor)"};
+    private double testPower = 0.15;   // 0.04 was too weak to move the turret: raise or lower with the D-pad
     private double aimDeg = Turret.STRAIGHT_DEG;   // AIM mode target, degrees from the robot's front
     private Pose spot;                             // the point AIM and TRACK aim at
     private Pose lastPivot;
@@ -58,13 +69,15 @@ public class TurretTuner extends OpMode {
     @Override
     public void init() {
         follower = Constants.create(hardwareMap);
-        turret = new Turret(hardwareMap, !OpModeStorage.turretHomed);
+        turret = new Turret(hardwareMap, true);   // always zero at INIT: the turret must be straight now
         OpModeStorage.turretHomed = true;
     }
 
     @Override
     public void init_loop() {
-        telemetry.addLine("Turret must be STRAIGHT (out the right side) at the first INIT.");
+        if (gamepad1.aWasPressed()) turret.zero();   // zero again, wherever the turret is now
+        telemetry.addLine("Turret must be STRAIGHT (out the right side). Zeroed at INIT.");
+        telemetry.addLine("Press A to zero again here (turret straight).");
         telemetry.addData("Turret encoder", turret.encoderLine());
         telemetry.addLine("Turn it left by hand: the angle must go UP.");
         telemetry.update();
@@ -106,6 +119,16 @@ public class TurretTuner extends OpMode {
         if (mode == Mode.POWER) {
             double power = gamepad1.left_bumper ? testPower : gamepad1.right_bumper ? -testPower : 0.0;
             turret.testPower(power);
+        } else if (mode == Mode.SERVOS) {
+            java.util.Arrays.fill(servoPower, 0.0);
+            if (gamepad1.x || gamepad1.b) {
+                java.util.Arrays.fill(servoPower, gamepad1.x ? testPower : -testPower);
+                turret.testPower(servoPower[0]);
+            } else {
+                double p = gamepad1.left_bumper ? testPower : gamepad1.right_bumper ? -testPower : 0.0;
+                servoPower[servoPick] = p;
+                turret.testServo(servoPick, p);
+            }
         } else if (mode == Mode.AIM) {
             turret.update(pose, 0.0, spotAt(pose, aimDeg), 0.0);
         } else {
@@ -118,8 +141,14 @@ public class TurretTuner extends OpMode {
 
     private void handleButtons() {
         if (gamepad1.aWasPressed()) nextMode();
-        if (gamepad1.dpadRightWasPressed()) selected = (selected + 1) % NAMES.length;
-        if (gamepad1.dpadLeftWasPressed()) selected = (selected + NAMES.length - 1) % NAMES.length;
+        if (mode == Mode.SERVOS) {
+            if (gamepad1.dpadRightWasPressed()) servoPick = (servoPick + 1) % 4;
+            if (gamepad1.dpadLeftWasPressed()) servoPick = (servoPick + 3) % 4;
+            selected = 0;   // up / down change TEST_POWER here
+        } else {
+            if (gamepad1.dpadRightWasPressed()) selected = (selected + 1) % NAMES.length;
+            if (gamepad1.dpadLeftWasPressed()) selected = (selected + NAMES.length - 1) % NAMES.length;
+        }
         if (gamepad1.dpadUpWasPressed()) change(STEPS[selected]);
         if (gamepad1.dpadDownWasPressed()) change(-STEPS[selected]);
         if (gamepad1.yWasPressed()) turret.clearFault();
@@ -130,6 +159,8 @@ public class TurretTuner extends OpMode {
             if (x) aimDeg += AIM_STEP_DEG;
             if (b) aimDeg -= AIM_STEP_DEG;
             aimDeg = Math.max(Turret.minAngle(), Math.min(Turret.maxAngle(), aimDeg));
+        } else if (mode == Mode.SERVOS) {
+            // nothing: X and B are held, see loop()
         } else if (mode == Mode.TRACK && x) {
             spot = spotAt(follower.pose(), turret.angle());
         }
@@ -179,7 +210,13 @@ public class TurretTuner extends OpMode {
     private void show(double angle) {
         if (turret.fault() != null) telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         telemetry.addData("Mode (A)", mode == Mode.POWER ? "POWER: hold LB = left, RB = right"
+                : mode == Mode.SERVOS ? "SERVOS: D-pad L/R pick, LB/RB run it, X/B all four"
                 : mode == Mode.AIM ? "AIM: X / B move the target" : "TRACK: drive; X = new spot");
+        if (mode == Mode.POWER) {
+            telemetry.addData("Sending", "%.2f  (LB %s, RB %s)", turret.lastPowerSent(),
+                    gamepad1.left_bumper ? "held" : "-", gamepad1.right_bumper ? "held" : "-");
+        }
+        if (mode == Mode.SERVOS) showServos();
         telemetry.addData("Angle from straight", "%.1f°", angle - Turret.STRAIGHT_DEG);
         if (mode != Mode.POWER) {
             telemetry.addData("Error", "%.1f°%s", turret.targetAngle() - angle,
@@ -191,6 +228,27 @@ public class TurretTuner extends OpMode {
             telemetry.addData((i == selected ? "> " : "   ") + NAMES[i], "%.4f", value(i));
         }
         telemetry.update();
+    }
+
+    /** SERVOS mode: each servo's power and port, and every encoder count. */
+    private void showServos() {
+        telemetry.addData("TEST_POWER (D-pad up/down)", "%.2f", testPower);
+        for (int i = 0; i < 4; i++) {
+            telemetry.addData((i == servoPick ? "> " : "   ") + SERVO_PORTS[i], "%+.2f%s",
+                    servoPower[i], servoPower[i] != 0.0 ? "  RUNNING" : "");
+        }
+        telemetry.addLine("Encoder counts (turn a wheel by hand: its number must change):");
+        for (int i = 0; i < ENCODER_MOTORS.length; i++) {
+            String text;
+            try {
+                text = String.valueOf(hardwareMap.get(com.qualcomm.robotcore.hardware.DcMotorEx.class,
+                        ENCODER_MOTORS[i]).getCurrentPosition());
+            } catch (Exception e) {
+                text = "not found";
+            }
+            telemetry.addData("  " + ENCODER_NOTES[i], text);
+        }
+        telemetry.addData("  Turret angle (count from zero)", "%d counts", turret.countsFromZero());
     }
 
     @Override
