@@ -257,8 +257,10 @@ public class Turret {
 
         if (fault == null && (current > maxAngle() + RUNAWAY_MARGIN_DEG
                 || current < minAngle() - RUNAWAY_MARGIN_DEG)) {
-            fault = "past its limit: check ENCODER_SIGN / servo directions,"
-                    + " then point it straight (out the right side) and hold RS 1 s to re-zero";
+            fault = String.format(java.util.Locale.US,
+                    "past its limit (angle %.0f, limits %.0f to %.0f): check ENCODER_SIGN / servo directions,"
+                            + " then point it straight (out the right side) and hold RS 1 s to re-zero",
+                    current, minAngle(), maxAngle());
         }
         if (fault != null) {
             setPower(0.0);
@@ -388,7 +390,11 @@ public class Turret {
         }
         stallExpectedDeg += drive * MAX_DEG_PER_SEC * dt;
         if (stallExpectedDeg > STALL_EXPECTED_DEG && stallTimer.seconds() > STALL_TIME_SEC) {
-            fault = "stalled: encoder unplugged or turret jammed (press Y to retry)";
+            fault = String.format(java.util.Locale.US,
+                    "stalled: encoder unplugged or turret jammed (press Y to retry). Angle %.0f, target %.0f, "
+                            + "power %.2f, moved %.1f deg in %.1f s, goal %s",
+                    current, targetAngle, power, Math.abs(current - stallStartAngle), stallTimer.seconds(),
+                    reachable ? "reachable" : "needs a wrap");
         }
     }
 
