@@ -19,8 +19,8 @@ import com.qualcomm.robotcore.util.Range;
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
  * matching Pedro's heading convention. The turret's STRAIGHT position (where it starts in auto) points
  * STRAIGHT_DEG from the robot's front: out the right side. The encoder is zeroed there, and the
- * 360 degrees of travel (MIN_ANGLE to MAX_ANGLE: 90 clockwise, 270 counterclockwise) are measured
- * from there.
+ * 430 degrees of travel (MIN_ANGLE to MAX_ANGLE: 80 clockwise, 350 counterclockwise, 10 inside the
+ * real stops of 90 and 360) are measured from there.
  *
  * Safety: if the turret pushes hard without moving (dead encoder, hard stop) or ends up
  * well past its limits (encoder sign wrong), it FAULTS and stops. Press Y to clear.
@@ -65,12 +65,14 @@ public class Turret {
      */
     public static double STRAIGHT_DEG = -90.0;
 
-    // ---- Limits: one full turn (360 degrees) of travel, measured from STRAIGHT: 90 degrees
-    // clockwise (negative) and 270 counterclockwise (positive). From the robot's front that's -180 to
-    // +180, so the wrap point is straight out the back. When the goal crosses it the turret wraps
-    // back around the other way to keep tracking it. ----
-    public static double MIN_ANGLE = -90.0;
-    public static double MAX_ANGLE = 270.0;
+    // ---- Limits, measured from STRAIGHT. The turret really turns 90 degrees clockwise and 360
+    // counterclockwise (450 in all, measured by the team). These stop 10 degrees inside each end:
+    // 80 clockwise (negative) and 350 counterclockwise (positive). From the robot's front that's
+    // -170 to +260. That is more than a full turn, so for directions behind the robot (about
+    // 190 to 260) the turret can go either way and picks the nearer one; it only wraps when the
+    // goal leaves that overlap. ----
+    public static double MIN_ANGLE = -80.0;
+    public static double MAX_ANGLE = 350.0;
     /**
      * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
      * this far past it, then swings round. Stops it swinging a full turn back and forth when the
