@@ -19,14 +19,16 @@ import java.util.Locale;
  * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
  * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
  *
- * It runs five steps:
+ * It runs six steps:
  *   1. FRICTION   ramps the servo power up until the turret just moves (each way), then down until
  *                 it just stops. Sets STALL_DEADBAND and the KS candidates.
  *   2. SPEED      runs at half power each way and reports the turret's speed (a wiring check).
- *   3. GAINS      tries different KS, KD, KP: moves the turret 25 degrees and 8 degrees each way and
+ *   3. LIMITS     pushes slowly into each hard stop until the encoder stops moving, then sets
+ *                 MIN_ANGLE and MAX_ANGLE 15 degrees back from where it stopped.
+ *   4. GAINS      tries different KS, KD, KP: moves the turret 25 degrees and 8 degrees each way and
  *                 scores each try on overshoot, settling time, shaking and the error left at the end.
- *   4. SPIN FF    pretends the robot spins left and right and tries ROBOT_TURN_FF values.
- *   5. DRIVE FF   pretends the robot drives sideways and tries DRIVE_FF values.
+ *   5. SPIN FF    pretends the robot spins left and right and tries ROBOT_TURN_FF values.
+ *   6. DRIVE FF   pretends the robot drives sideways and tries DRIVE_FF values.
  *
  * Before Start: turret STRAIGHT (out the right side). A zeroes it again (in INIT).
  * To stop at any time: hold B, or press STOP. The turret stops at once.
@@ -50,6 +52,8 @@ public class TurretAutoTuner extends LinearOpMode {
     private static final double SPOT_DISTANCE_IN = 48.0;
     private static final double EDGE_MARGIN_DEG = 8.0;       // abort if the turret gets this near a limit
     private static final int MAX_FAULTS = 4;
+    private static final double LIMIT_MARGIN_DEG = 15.0;    // set the limits this far inside the real stops
+    private static final double SEARCH_RANGE_DEG = 520.0;   // give up if no stop within this far of straight
 
     private Turret turret;
     private final ElapsedTime clock = new ElapsedTime();
@@ -57,6 +61,9 @@ public class TurretAutoTuner extends LinearOpMode {
     private String phase = "";
     private double lastShow = -1.0;
     private int faults = 0;
+    private boolean searchingLimits = false;
+    private double startMinAngle, startMaxAngle;
+    private double limitMin, limitMax;
 
     // The numbers the turret had when we started
     private double startKp, startKd, startKs, startDeadband, startRobotFf, startDriveFf;
@@ -69,6 +76,8 @@ public class TurretAutoTuner extends LinearOpMode {
         OpModeStorage.turretHomed = true;
         startKp = Turret.KP; startKd = Turret.KD; startKs = Turret.KS;
         startDeadband = Turret.STALL_DEADBAND;
+        startMinAngle = Turret.MIN_ANGLE; startMaxAngle = Turret.MAX_ANGLE;
+        limitMin = startMinAngle; limitMax = startMaxAngle;
         startRobotFf = Turret.ROBOT_TURN_FF; startDriveFf = Turret.DRIVE_FF;
         kp = startKp; kd = startKd; ks = startKs; deadband = startDeadband;
         robotFf = startRobotFf; driveFf = startDriveFf;
@@ -101,14 +110,13 @@ public class TurretAutoTuner extends LinearOpMode {
         String result = resultText();
         lines.add(result);
         RobotLog.ii("TurretAutoTuner", result);
-        telemetry.log().add(result);
         while (opModeIsActive()) {
             show(true);
             sleep(200);
         }
     }
 
-    // ---------------------------------------------------------------- the five steps
+    // ---------------------------------------------------------------- the six steps
 
     private void runAll() {
         phase = "Moving to the middle";
@@ -117,7 +125,7 @@ public class TurretAutoTuner extends LinearOpMode {
         goTo(FRONT, 6.0);
 
         // 1. Friction
-        phase = "1/5 FRICTION";
+        phase = "1/6 FRICTION";
         double breakLeft = breakaway(+1);
         double breakRight = breakaway(-1);
         double keepLeft = keepMoving(+1, breakLeft);
@@ -131,7 +139,7 @@ public class TurretAutoTuner extends LinearOpMode {
         double ksCenter = 0.5 * (breakAvg + keepAvg);
 
         // 2. Speed
-        phase = "2/5 SPEED";
+        phase = "2/6 SPEED";
         double speedLeft = speedAt(0.5, +1);
         double speedRight = speedAt(0.5, -1);
         lines.add(String.format(Locale.US, "Speed at 0.5 power: left %.0f deg/s, right %.0f deg/s (the code assumes %.0f at full power)",
@@ -140,8 +148,12 @@ public class TurretAutoTuner extends LinearOpMode {
             throw new Abort("the turret is very slow at 0.5 power: check the servos and the wiring");
         }
 
-        // 3. Gains: KS, then KD, then KP, then KD again
-        phase = "3/5 GAINS";
+        // 3. Limits
+        phase = "3/6 LIMITS";
+        findLimits(Math.max(0.10, 1.3 * Math.max(breakLeft, breakRight)));
+
+        // 4. Gains: KS, then KD, then KP, then KD again
+        phase = "4/6 GAINS";
         double[] ksFractions = {0.6, 0.75, 0.9, 1.05, 1.2};
         double bestCost = Double.MAX_VALUE;
         for (double f : ksFractions) {
@@ -155,13 +167,13 @@ public class TurretAutoTuner extends LinearOpMode {
         bestCost = pickBest("KD", new double[]{0.0001, 0.0002, 0.0003, 0.0004, 0.0006}, 2);
         lines.add(String.format(Locale.US, "Gains: KS %.3f, KP %.4f, KD %.4f (score %.1f, lower is better)", ks, kp, kd, bestCost));
 
-        // 4. Spin feedforward
-        phase = "4/5 SPIN FF";
+        // 5. Spin feedforward
+        phase = "5/6 SPIN FF";
         robotFf = searchFeedforward(true);
         lines.add(String.format(Locale.US, "ROBOT_TURN_FF %.2f", robotFf));
 
-        // 5. Drive feedforward
-        phase = "5/5 DRIVE FF";
+        // 6. Drive feedforward
+        phase = "6/6 DRIVE FF";
         driveFf = searchFeedforward(false);
         lines.add(String.format(Locale.US, "DRIVE_FF %.2f", driveFf));
 
@@ -192,27 +204,35 @@ public class TurretAutoTuner extends LinearOpMode {
         throw new Abort("the turret did not move even at 0.30 power: check the servos and the encoder");
     }
 
-    /** Gets the turret moving, then lowers the power until it stops. Returns the lowest power that kept it moving. */
+    /**
+     * Lowers the power step by step until the turret stops. Each power level starts from the
+     * middle again: a short kick to get it moving, then the power being tested. Returns the lowest
+     * power that kept it moving.
+     */
     private double keepMoving(int dir, double breakPower) {
-        goTo(FRONT, 6.0);
-        pause(0.3);
-        double startAngle = turret.angle();
-        double p = Math.min(0.30, breakPower * 1.6);
-        double lowestMoving = p;
-        while (p >= 0.02) {
+        double kick = Math.min(0.30, breakPower * 2.0);
+        double lowestMoving = Math.min(0.30, breakPower * 1.6);
+        for (double p = lowestMoving; p >= 0.02; p -= 0.005) {
+            goTo(FRONT, 6.0);
+            pause(0.3);
             double t0 = clock.seconds();
             double mid = Double.NaN;
-            while (clock.seconds() - t0 < 0.4) {
+            double midT = 0.0;
+            boolean tooFar = false;
+            while (clock.seconds() - t0 < 0.6) {
                 check();
-                turret.testPower(dir * p);
+                double t = clock.seconds() - t0;
+                turret.testPower(dir * (t < 0.2 ? kick : p));
                 tick();
-                if (Double.isNaN(mid) && clock.seconds() - t0 >= 0.1) mid = turret.angle();
+                if (Double.isNaN(mid) && t >= 0.35) { mid = turret.angle(); midT = t; }
+                if (Math.abs(turret.angle() - FRONT) > 70.0) { tooFar = true; break; }
             }
-            double speed = Math.abs(turret.angle() - mid) / 0.3;
+            double end = turret.angle();
+            double endT = clock.seconds() - t0;
+            turret.testPower(0.0);
+            double speed = (tooFar || Double.isNaN(mid)) ? 999.0 : Math.abs(end - mid) / Math.max(1e-3, endT - midT);
             if (speed < 5.0) break;
             lowestMoving = p;
-            if (Math.abs(turret.angle() - startAngle) > 70.0) break;   // travelled far enough
-            p -= 0.01;
         }
         turret.testPower(0.0);
         return lowestMoving;
@@ -237,6 +257,85 @@ public class TurretAutoTuner extends LinearOpMode {
         double t = clock.seconds() - t0;
         turret.testPower(0.0);
         return Math.abs(endAngle - startAngle) / Math.max(1e-3, t - startTime);
+    }
+
+    // ---------------------------------------------------------------- step 3: limits
+
+    /**
+     * Drives slowly into each end until the turret stops against its hard stop, then sets the
+     * limits LIMIT_MARGIN_DEG back from where it stopped. Returns the new limits through MIN/MAX_ANGLE.
+     */
+    private void findLimits(double power) {
+        double oldMin = Turret.MIN_ANGLE;
+        double oldMax = Turret.MAX_ANGLE;
+        goTo(FRONT, 6.0);
+        pause(0.3);
+        searchingLimits = true;
+        Turret.MIN_ANGLE = -SEARCH_RANGE_DEG;     // wide, so the software limit does not stop it first
+        Turret.MAX_ANGLE = SEARCH_RANGE_DEG;
+        double left;
+        double right;
+        try {
+            left = driveToStop(+1, power);
+            Turret.MAX_ANGLE = left - Turret.STRAIGHT_DEG - LIMIT_MARGIN_DEG;   // so goTo() can bring it back
+            searchingLimits = false;
+            goTo(FRONT, 8.0);
+            pause(0.3);
+            searchingLimits = true;
+            right = driveToStop(-1, power);
+        } catch (Abort e) {
+            searchingLimits = false;
+            Turret.MIN_ANGLE = oldMin;
+            Turret.MAX_ANGLE = oldMax;
+            throw e;
+        }
+        searchingLimits = false;
+        double newMax = left - Turret.STRAIGHT_DEG - LIMIT_MARGIN_DEG;
+        double newMin = right - Turret.STRAIGHT_DEG + LIMIT_MARGIN_DEG;
+        Turret.MIN_ANGLE = newMin;
+        Turret.MAX_ANGLE = newMax;
+        lines.add(String.format(Locale.US, "Hard stops: %.0f (left) and %.0f (right) from the front = %.0f deg of travel",
+                left, right, left - right));
+        if (left - right < 200.0) {
+            Turret.MIN_ANGLE = oldMin;
+            Turret.MAX_ANGLE = oldMax;
+            throw new Abort("the stops are only " + Math.round(left - right) + " deg apart: was the turret straight at the start?");
+        }
+        limitMin = newMin;
+        limitMax = newMax;
+        lines.add(String.format(Locale.US, "New limits: MIN_ANGLE %.0f, MAX_ANGLE %.0f (%.0f deg inside the stops)",
+                newMin, newMax, LIMIT_MARGIN_DEG));
+        goTo(FRONT, 8.0);
+    }
+
+    /** Pushes slowly one way until the encoder stops moving for half a second. Returns the angle it stopped at. */
+    private double driveToStop(int dir, double power) {
+        double t0 = clock.seconds();
+        double refAngle = turret.angle();
+        double refT = t0 + 0.4;                 // let it get moving first
+        while (true) {
+            check();
+            turret.testPower(dir * power);
+            tick();
+            double now = clock.seconds();
+            double angle = turret.angle();
+            if (Math.abs(angle - Turret.STRAIGHT_DEG) > SEARCH_RANGE_DEG) {
+                turret.testPower(0.0);
+                throw new Abort("no hard stop found within " + Math.round(SEARCH_RANGE_DEG) + " deg: check the encoder");
+            }
+            if (now - t0 > 40.0) {
+                turret.testPower(0.0);
+                throw new Abort("the turret took more than 40 s to reach a stop");
+            }
+            if (now >= refT + 0.5) {
+                if (Math.abs(angle - refAngle) < 0.7) {
+                    turret.testPower(0.0);
+                    return angle;
+                }
+                refAngle = angle;
+                refT = now;
+            }
+        }
     }
 
     // ---------------------------------------------------------------- step 3: gains
@@ -440,6 +539,8 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.STALL_DEADBAND = startDeadband;
         Turret.ROBOT_TURN_FF = startRobotFf;
         Turret.DRIVE_FF = startDriveFf;
+        Turret.MIN_ANGLE = startMinAngle;
+        Turret.MAX_ANGLE = startMaxAngle;
     }
 
     /** True if the turret had a fault (it is cleared). Gives up after too many. */
@@ -458,7 +559,7 @@ public class TurretAutoTuner extends LinearOpMode {
         if (isStopRequested()) throw new Abort("STOP pressed");
         if (gamepad1.b) throw new Abort("B held");
         double a = turret.angle();
-        if (a > Turret.maxAngle() - EDGE_MARGIN_DEG || a < Turret.minAngle() + EDGE_MARGIN_DEG) {
+        if (!searchingLimits && (a > Turret.maxAngle() - EDGE_MARGIN_DEG || a < Turret.minAngle() + EDGE_MARGIN_DEG)) {
             throw new Abort(String.format(Locale.US, "the turret got too close to a limit (angle %.0f)", a));
         }
     }
@@ -506,10 +607,11 @@ public class TurretAutoTuner extends LinearOpMode {
     private String resultText() {
         boolean done = "DONE".equals(phase);
         return String.format(Locale.US,
-                "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f",
+                "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f, MIN_ANGLE %.0f, MAX_ANGLE %.0f",
                 done ? "RESULT (set until the robot app restarts, send these to Claude)"
                      : "NOT APPLIED (numbers put back)",
                 done ? deadband : startDeadband, done ? ks : startKs, done ? kp : startKp,
-                done ? kd : startKd, done ? robotFf : startRobotFf, done ? driveFf : startDriveFf);
+                done ? kd : startKd, done ? robotFf : startRobotFf, done ? driveFf : startDriveFf,
+                done ? limitMin : startMinAngle, done ? limitMax : startMaxAngle);
     }
 }

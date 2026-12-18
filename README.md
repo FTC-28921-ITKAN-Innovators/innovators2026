@@ -382,17 +382,18 @@ Tunes the turret by itself. Nothing to press after Start.
 3. Press Start and wait about 6 to 8 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended.
 4. Hold **B** or press STOP to stop at any time. The turret stops at once and the old numbers are put back.
 
-It runs five steps:
+It runs six steps:
 
 | Step | What it does | What it sets |
 | --- | --- | --- |
 | 1. FRICTION | Raises the power until the turret just moves, then lowers it until it stops, each way | `STALL_DEADBAND`, and where `KS` is tried |
 | 2. SPEED | Runs at half power each way | Nothing (a wiring check) |
-| 3. GAINS | Moves 25° and 8° each way with different `KS`, `KD`, `KP`; scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
-| 4. SPIN FF | Pretends the robot spins left and right | `ROBOT_TURN_FF` |
-| 5. DRIVE FF | Pretends the robot drives sideways | `DRIVE_FF` |
+| 3. LIMITS | Pushes slowly into each hard stop until the encoder stops, then sets the limits 15° back from where it stopped | `MIN_ANGLE`, `MAX_ANGLE` |
+| 4. GAINS | Moves 25° and 8° each way with different `KS`, `KD`, `KP`; scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
+| 5. SPIN FF | Pretends the robot spins left and right | `ROBOT_TURN_FF` |
+| 6. DRIVE FF | Pretends the robot drives sideways | `DRIVE_FF` |
 
-When it finishes, the numbers are set (until the robot app restarts) and shown on the screen. Copy them into `subsystems/Turret.java`, or send them to Claude. If it stops early, nothing is changed. It gives up after 4 turret faults, or if the turret gets within 8° of a limit.
+When it finishes, the numbers are set (until the robot app restarts) and shown on the screen. Copy them into `subsystems/Turret.java`, or send them to Claude. If it stops early, nothing is changed. It gives up after 4 turret faults, or if the turret gets within 8° of a limit (not during the LIMITS step, which is meant to reach the stops). The turret pushes into each stop at low power for a moment, so keep wires clear.
 
 The scores are a guide. After it finishes, check the result in the Turret Tuner (AIM and TRACK) before you trust it.
 
