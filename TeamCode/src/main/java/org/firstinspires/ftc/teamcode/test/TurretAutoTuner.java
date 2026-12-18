@@ -341,12 +341,12 @@ public class TurretAutoTuner extends LinearOpMode {
         double right;
         try {
             left = driveToStop(+1, power);
-            Turret.MAX_ANGLE = left - Turret.STRAIGHT_DEG - LIMIT_MARGIN_DEG;   // so goTo() can bring it back
-            searchingLimits = false;
+            backToMiddle(-1);          // the limits are still wide here, so nothing stops it on the way
             goTo(FRONT, 8.0);
             pause(0.3);
-            searchingLimits = true;
             right = driveToStop(-1, power);
+            backToMiddle(+1);
+            goTo(FRONT, 8.0);
         } catch (Abort e) {
             searchingLimits = false;
             Turret.MIN_ANGLE = oldMin;
@@ -384,6 +384,23 @@ public class TurretAutoTuner extends LinearOpMode {
         lines.add(String.format(Locale.US, "New limits: MIN_ANGLE %.0f, MAX_ANGLE %.0f (%.0f deg inside the stops)",
                 newMin, newMax, LIMIT_MARGIN_DEG));
         goTo(FRONT, 8.0);
+    }
+
+    /** Moves slowly one way (testPower, so the wide limits do not matter) until it is within 10 degrees of the front. */
+    private void backToMiddle(int dir) {
+        double t0 = clock.seconds();
+        while (true) {
+            check();
+            turret.testPower(dir * 0.4);
+            tick();
+            double a = turret.angle();
+            if (dir < 0 ? a <= FRONT + 10.0 : a >= FRONT - 10.0) break;
+            if (clock.seconds() - t0 > 20.0) {
+                turret.testPower(0.0);
+                throw new Abort("the turret did not come back from the stop within 20 s");
+            }
+        }
+        turret.testPower(0.0);
     }
 
     /** Pushes slowly one way until the encoder stops moving for half a second. Returns the angle it stopped at. */
