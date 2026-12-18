@@ -174,8 +174,10 @@ public class FlywheelAutoTuner extends LinearOpMode {
             if (previousMedian > 0.0 && median < 0.93 * previousMedian) slowedAtHighPower = true;
             previousMedian = median;
             topRpm = Math.max(topRpm, median);
-            lines.add(String.format(Locale.US, "Power %.2f: median %.0f rpm (%.0f ticks/s), average %.0f, dropouts %.0f%%, %.1f A, %.2f V",
-                    power, median, median * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, mean, dropPct, amps, v));
+            // The motor current is a second opinion on the speed: a DC motor draws less as it spins faster
+            double byCurrent = 6000.0 * (power - amps / 9.2);
+            lines.add(String.format(Locale.US, "Power %.2f: median %.0f rpm (%.0f ticks/s), average %.0f, dropouts %.0f%%, %.1f A (the current says about %.0f rpm), %.2f V",
+                    power, median, median * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, mean, dropPct, amps, byCurrent, v));
             lines.add("   rpm per second (low-high): " + trace.toString().trim());
         }
     }

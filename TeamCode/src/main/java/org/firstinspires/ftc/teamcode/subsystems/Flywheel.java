@@ -134,9 +134,9 @@ public class Flywheel {
     private String faultReason = "";           // why the last encoder fault happened (for the Driver Station)
     private final Hybrid hybrid = new Hybrid();
     /**
-     * Throws away noisy encoder reads. The Auto Tuner saw this wheel's speed read -1900 and 7300 rpm
-     * for a moment at high power (a bad cable or connector). A median of the last few reads ignores
-     * those spikes. Costs about 3 loops of delay. Turn it off only to see the raw readings.
+     * Throws away noisy encoder reads. The Auto Tuner saw this wheel's speed read -1900 to 0 rpm
+     * for a moment at high power while the motor current showed it was really spinning fast. The 2nd
+     * highest of the last 7 reads ignores those drops. Costs about 3 loops of delay. Turn it off only to see the raw readings.
      */
     public static boolean FILTER_ENCODER = true;
     private final VelocityFilter velocityFilter = new VelocityFilter();
@@ -292,9 +292,11 @@ public class Flywheel {
     }
 
     /**
-     * A median filter for the encoder speed, with no hardware (checked on a laptop). Keeps the last
-     * SAMPLES reads and returns their median, so up to 3 bad reads in 7 change nothing. A read
-     * faster than the motor can go (maxTps x 1.15) is bad too: it is replaced by the last answer.
+     * A filter for the encoder speed, with no hardware (checked on a laptop). Keeps the last
+     * SAMPLES reads and returns the 2nd highest of 7 (an "upper median"). This encoder drops reads LOW
+     * (down to 0 or negative) at high speed while the motor really spins fast, so a plain median
+     * under-reads; the 2nd highest ignores up to 5 low reads and 1 high one in 7. A read faster than
+     * the motor can go (maxTps x 1.15) is bad too: it is replaced by the last answer.
      */
     public static class VelocityFilter {
         public static final int SAMPLES = 7;
@@ -312,7 +314,7 @@ public class Flywheel {
             if (count < SAMPLES) count++;
             double[] sorted = java.util.Arrays.copyOf(samples, count);
             java.util.Arrays.sort(sorted);
-            last = sorted[count / 2];
+            last = sorted[(int) Math.round((count - 1) * 5.0 / 6.0)];   // 7 reads: index 5 = 2nd highest
             return last;
         }
     }

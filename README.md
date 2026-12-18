@@ -413,7 +413,7 @@ Tests the flywheel by itself. Press Start and wait about 3 minutes. The wheel sp
 
 Send the lines on the screen (or the last "RESULT" line) to Claude.
 
-The `Flywheel` class ignores noisy encoder reads: it keeps the median of the last 7 speed reads (`Flywheel.FILTER_ENCODER`, on by default), so a bad cable that sometimes reads -1900 or 7300 rpm does not make the wheel pulse or trip "ENCODER LOST". It is a backup, not a fix: fix the cable too. The Auto Tuner's curve step shows the raw readings; its bang-bang step shows the filtered ones.
+The `Flywheel` class ignores noisy encoder reads: it keeps the last 7 speed reads and uses the 2nd highest (the encoder drops reads low at high speed) (`Flywheel.FILTER_ENCODER`, on by default), so a bad cable that sometimes reads -1900 or 7300 rpm does not make the wheel pulse or trip "ENCODER LOST". It is a backup, not a fix: fix the cable too. The Auto Tuner's curve step shows the raw readings; its bang-bang step shows the filtered ones.
 
 ### Pinpoint Heading Check
 
