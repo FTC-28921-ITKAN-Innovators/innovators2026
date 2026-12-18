@@ -71,8 +71,8 @@ public class Turret {
     // -170 to +260. That is more than a full turn, so for directions behind the robot (about
     // 190 to 260) the turret can go either way and picks the nearer one; it only wraps when the
     // goal leaves that overlap. ----
-    public static double MIN_ANGLE = -66.0;
-    public static double MAX_ANGLE = 360.0;
+    public static double MIN_ANGLE = -56.0;
+    public static double MAX_ANGLE = 350.0;
     /**
      * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
      * this far past it, then swings round. Stops it swinging a full turn back and forth when the

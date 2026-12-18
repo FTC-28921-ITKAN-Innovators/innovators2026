@@ -58,7 +58,7 @@ public class TurretAutoTuner extends LinearOpMode {
     private static final int MAX_FAULTS = 4;
     private static final double EXPECTED_TRAVEL_DEG = 450.0;   // the team's hand measurement: 90 right + 360 left
     private static final double SCALE_TOLERANCE = 0.03;
-    private static final double LIMIT_MARGIN_DEG = 15.0;    // set the limits this far inside the real stops
+    private static final double LIMIT_MARGIN_DEG = 25.0;    // set the limits this far inside the real stops
     private static final double SEARCH_RANGE_DEG = 520.0;   // give up if no stop within this far of straight
 
     private Turret turret;
