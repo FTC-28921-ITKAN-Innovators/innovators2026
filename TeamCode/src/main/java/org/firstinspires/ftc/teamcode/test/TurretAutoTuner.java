@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.Locale;
 
 /**
@@ -19,7 +20,8 @@ import java.util.Locale;
  * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
  * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
  *
- * It runs six steps:
+ * It runs a wiring check, six tuning steps and a final test:
+ *   0. SELF-CHECK runs each servo alone: all four must turn the turret left and the angle must go up.
  *   1. FRICTION   ramps the servo power up until the turret just moves (each way), then down until
  *                 it just stops. Sets STALL_DEADBAND and the KS candidates.
  *   2. SPEED      runs at half power each way and reports the turret's speed (a wiring check).
@@ -29,6 +31,8 @@ import java.util.Locale;
  *                 scores each try on overshoot, settling time, shaking and the error left at the end.
  *   5. SPIN FF    pretends the robot spins left and right and tries ROBOT_TURN_FF values.
  *   6. DRIVE FF   pretends the robot drives sideways and tries DRIVE_FF values.
+ *   Then a FINAL TEST of 20 moves to random spots with the new numbers (PASSED or CHECK IT).
+ *   The LIMITS step also checks the encoder scale: the stops should be about 450 degrees apart.
  *
  * Before Start: turret STRAIGHT (out the right side). A zeroes it again (in INIT).
  * To stop at any time: hold B, or press STOP. The turret stops at once.
@@ -52,6 +56,8 @@ public class TurretAutoTuner extends LinearOpMode {
     private static final double SPOT_DISTANCE_IN = 48.0;
     private static final double EDGE_MARGIN_DEG = 8.0;       // abort if the turret gets this near a limit
     private static final int MAX_FAULTS = 4;
+    private static final double EXPECTED_TRAVEL_DEG = 450.0;   // the team's hand measurement: 90 right + 360 left
+    private static final double SCALE_TOLERANCE = 0.03;
     private static final double LIMIT_MARGIN_DEG = 15.0;    // set the limits this far inside the real stops
     private static final double SEARCH_RANGE_DEG = 520.0;   // give up if no stop within this far of straight
 
@@ -64,6 +70,8 @@ public class TurretAutoTuner extends LinearOpMode {
     private boolean searchingLimits = false;
     private double startMinAngle, startMaxAngle;
     private double limitMin, limitMax;
+    private double startTicksPerDegree;
+    private String validation = "";
 
     // The numbers the turret had when we started
     private double startKp, startKd, startKs, startDeadband, startRobotFf, startDriveFf;
@@ -78,6 +86,7 @@ public class TurretAutoTuner extends LinearOpMode {
         startDeadband = Turret.STALL_DEADBAND;
         startMinAngle = Turret.MIN_ANGLE; startMaxAngle = Turret.MAX_ANGLE;
         limitMin = startMinAngle; limitMax = startMaxAngle;
+        startTicksPerDegree = Turret.TICKS_PER_DEGREE;
         startRobotFf = Turret.ROBOT_TURN_FF; startDriveFf = Turret.DRIVE_FF;
         kp = startKp; kd = startKd; ks = startKs; deadband = startDeadband;
         robotFf = startRobotFf; driveFf = startDriveFf;
@@ -123,6 +132,10 @@ public class TurretAutoTuner extends LinearOpMode {
         show(true);
         useSafeNumbers();
         goTo(FRONT, 6.0);
+
+        // 0. Wiring check
+        phase = "0/6 SELF-CHECK";
+        selfCheck();
 
         // 1. Friction
         phase = "1/6 FRICTION";
@@ -179,6 +192,53 @@ public class TurretAutoTuner extends LinearOpMode {
 
         applyBestNumbers();
         goTo(FRONT, 6.0);
+
+        // 7. Final test
+        phase = "FINAL TEST";
+        try {
+            validation = finalTest();
+        } catch (Abort e) {
+            if (isStopRequested() || gamepad1.b) throw e;
+            validation = "FINAL TEST FAILED: " + e.getMessage();
+        }
+        lines.add(validation);
+        goTo(FRONT, 6.0);
+    }
+
+    // ---------------------------------------------------------------- step 0: wiring check
+
+    /** Runs each servo alone and checks it turns the turret left and the angle goes up. Stops the tuner if not. */
+    private void selfCheck() {
+        double[] delta = new double[4];
+        for (int i = 0; i < 4; i++) {
+            goTo(FRONT, 6.0);
+            pause(0.3);
+            double a0 = turret.angle();
+            double t0 = clock.seconds();
+            while (clock.seconds() - t0 < 0.5) {
+                check();
+                turret.testServo(i, 0.5);
+                tick();
+            }
+            turret.stop();
+            delta[i] = turret.angle() - a0;
+            lines.add(String.format(Locale.US, "Servo %d (turret%d) alone: %+.0f deg", i + 1, i + 1, delta[i]));
+            show(true);
+        }
+        goTo(FRONT, 6.0);
+        int wrong = 0, dead = 0;
+        StringBuilder bad = new StringBuilder();
+        for (int i = 0; i < 4; i++) {
+            if (delta[i] < -5.0) { wrong++; bad.append(" servo ").append(i + 1).append(" turned the wrong way;"); }
+            else if (delta[i] < 5.0) { dead++; bad.append(" servo ").append(i + 1).append(" did not move it;"); }
+        }
+        if (wrong == 4) {
+            throw new Abort("the angle went DOWN for all four servos at positive power. Turn the turret by hand: if it went left, flip ENCODER_SIGN; if it went right, flip SERVO_DIRECTION.");
+        }
+        if (wrong + dead > 0) {
+            throw new Abort("wiring problem:" + bad + " check the plug, the direction and the servo.");
+        }
+        lines.add("Wiring OK: all four servos turn the turret left and the angle goes up.");
     }
 
     // ---------------------------------------------------------------- step 1 and 2: friction, speed
@@ -290,17 +350,31 @@ public class TurretAutoTuner extends LinearOpMode {
             throw e;
         }
         searchingLimits = false;
+        double travel = left - right;
+        lines.add(String.format(Locale.US, "Hard stops: %.0f (left) and %.0f (right) from the front = %.0f deg of travel",
+                left, right, travel));
+        if (travel < 150.0) {
+            Turret.MIN_ANGLE = oldMin;
+            Turret.MAX_ANGLE = oldMax;
+            throw new Abort("the stops are only " + Math.round(travel) + " deg apart: was the turret straight at the start?");
+        }
+        // Encoder scale check: the real travel is about 450 deg (measured by hand)
+        double f = travel / EXPECTED_TRAVEL_DEG;
+        if (Math.abs(f - 1.0) > SCALE_TOLERANCE) {
+            double newTpd = Turret.TICKS_PER_DEGREE * f;
+            lines.add(String.format(Locale.US,
+                    "ENCODER SCALE OFF: measured %.0f deg of travel, expected %.0f. TICKS_PER_DEGREE %.2f should be about %.2f (check the gear teeth). Using it for the rest of this run.",
+                    travel, EXPECTED_TRAVEL_DEG, Turret.TICKS_PER_DEGREE, newTpd));
+            Turret.TICKS_PER_DEGREE = newTpd;
+            left = Turret.STRAIGHT_DEG + (left - Turret.STRAIGHT_DEG) / f;
+            right = Turret.STRAIGHT_DEG + (right - Turret.STRAIGHT_DEG) / f;
+        } else {
+            lines.add(String.format(Locale.US, "Encoder scale OK (%.0f deg measured, %.0f expected).", travel, EXPECTED_TRAVEL_DEG));
+        }
         double newMax = left - Turret.STRAIGHT_DEG - LIMIT_MARGIN_DEG;
         double newMin = right - Turret.STRAIGHT_DEG + LIMIT_MARGIN_DEG;
         Turret.MIN_ANGLE = newMin;
         Turret.MAX_ANGLE = newMax;
-        lines.add(String.format(Locale.US, "Hard stops: %.0f (left) and %.0f (right) from the front = %.0f deg of travel",
-                left, right, left - right));
-        if (left - right < 200.0) {
-            Turret.MIN_ANGLE = oldMin;
-            Turret.MAX_ANGLE = oldMax;
-            throw new Abort("the stops are only " + Math.round(left - right) + " deg apart: was the turret straight at the start?");
-        }
         limitMin = newMin;
         limitMax = newMax;
         lines.add(String.format(Locale.US, "New limits: MIN_ANGLE %.0f, MAX_ANGLE %.0f (%.0f deg inside the stops)",
@@ -488,6 +562,50 @@ public class TurretAutoTuner extends LinearOpMode {
         return penalty + rms + 0.3 * peak;
     }
 
+    // ---------------------------------------------------------------- final test
+
+    /** 20 aims at random spots with the finished numbers. Returns a one-line verdict. */
+    private String finalTest() {
+        Random random = new Random(7);
+        double current = FRONT;
+        double worstFinal = 0.0, worstOvershoot = 0.0, settleSum = 0.0;
+        int moves = 20;
+        int faultsBefore = faults;
+        for (int n = 0; n < moves; n++) {
+            double to;
+            do {
+                to = Math.max(-100.0, Math.min(100.0, current + (random.nextDouble() * 2.0 - 1.0) * 90.0));
+            } while (Math.abs(to - current) < 15.0);
+            double direction = Math.signum(to - current);
+            Pose goal = spotAt(ROBOT, to);
+            double t0 = clock.seconds();
+            double lastOutside = 0.0, overshoot = 0.0, finalSum = 0.0;
+            int finalCount = 0;
+            while (clock.seconds() - t0 < 1.8) {
+                check();
+                turret.update(ROBOT, 0.0, goal, 0.0);
+                tick();
+                handleFault();
+                double t = clock.seconds() - t0;
+                double err = to - turret.angle();
+                overshoot = Math.max(overshoot, -direction * err);
+                if (Math.abs(err) > 3.0) lastOutside = t;
+                if (t >= 1.5) { finalSum += Math.abs(err); finalCount++; }
+            }
+            double fin = finalCount > 0 ? finalSum / finalCount : 99.0;
+            worstFinal = Math.max(worstFinal, fin);
+            worstOvershoot = Math.max(worstOvershoot, overshoot);
+            settleSum += lastOutside;
+            current = to;
+            phase = "FINAL TEST " + (n + 1) + "/" + moves;
+        }
+        int newFaults = faults - faultsBefore;
+        boolean pass = worstFinal < 3.0 && worstOvershoot < 8.0 && newFaults == 0;
+        return String.format(Locale.US,
+                "FINAL TEST %s: %d moves, worst end error %.1f deg, worst overshoot %.1f deg, average settle %.2f s, faults %d",
+                pass ? "PASSED" : "CHECK IT", moves, worstFinal, worstOvershoot, settleSum / moves, newFaults);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** Moves the turret to this angle (from the robot's front) with the numbers it started with, and waits until it is close. */
@@ -541,6 +659,7 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.DRIVE_FF = startDriveFf;
         Turret.MIN_ANGLE = startMinAngle;
         Turret.MAX_ANGLE = startMaxAngle;
+        Turret.TICKS_PER_DEGREE = startTicksPerDegree;
     }
 
     /** True if the turret had a fault (it is cleared). Gives up after too many. */
@@ -606,6 +725,13 @@ public class TurretAutoTuner extends LinearOpMode {
 
     private String resultText() {
         boolean done = "DONE".equals(phase);
+        String scale = done && Math.abs(Turret.TICKS_PER_DEGREE - startTicksPerDegree) > 0.01
+                ? String.format(Locale.US, ", TICKS_PER_DEGREE %.2f (was %.2f)", Turret.TICKS_PER_DEGREE, startTicksPerDegree)
+                : "";
+        return scale.isEmpty() ? resultCore(done) : resultCore(done) + scale;
+    }
+
+    private String resultCore(boolean done) {
         return String.format(Locale.US,
                 "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f, MIN_ANGLE %.0f, MAX_ANGLE %.0f",
                 done ? "RESULT (set until the robot app restarts, send these to Claude)"

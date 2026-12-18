@@ -382,7 +382,12 @@ Tunes the turret by itself. Nothing to press after Start.
 3. Press Start and wait about 6 to 8 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended.
 4. Hold **B** or press STOP to stop at any time. The turret stops at once and the old numbers are put back.
 
-It runs six steps:
+It first checks the wiring, then runs six steps, then a final test:
+
+- **Wiring check (step 0):** runs each of the four servos alone. All must turn the turret left and make the angle go up. If not, it stops and says which servo, or whether to flip `ENCODER_SIGN` or `SERVO_DIRECTION`.
+- **Final test:** after tuning, 20 moves to random spots. It reports the worst end error, the worst overshoot and the settle time: PASSED or CHECK IT.
+- **Encoder scale check (in the LIMITS step):** the two stops should be about 450° apart. If not, it tells you the right `TICKS_PER_DEGREE`.
+
 
 | Step | What it does | What it sets |
 | --- | --- | --- |
