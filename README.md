@@ -402,6 +402,23 @@ When it finishes, the numbers are set (until the robot app restarts) and shown o
 
 The scores are a guide. After it finishes, check the result in the Turret Tuner (AIM and TRACK) before you trust it.
 
+### Flywheel Auto Tuner
+
+Tests the flywheel by itself. Press Start and wait about 3 minutes. The wheel spins to full speed, so keep hands, wires and balls clear. Hold B or press STOP to stop.
+
+1. **Encoder:** 0.3 power for 3 s. Counts dropouts, spikes and backwards reads (the "ENCODER LOST" problem).
+2. **Curve:** power 0.3 to 1.0: the real rpm, current and battery at each.
+3. **Coast:** how long the wheel takes to fall to half speed with the motor off.
+4. **Bang-bang:** targets of 1000 to 1800 ticks/s through the real `Flywheel` class: spin-up time, average held speed and ripple. It says if `READY_TOLERANCE_RPM` is too small for the ripple.
+
+Send the lines on the screen (or the last "RESULT" line) to Claude.
+
+### Pinpoint Heading Check
+
+The robot spins on the spot by itself, 10 turns left (and 10 right if you press X), and stops when the Pinpoint says the turns are done. Put tape on the floor and line a robot edge up with it first. Needs 1 m of clear floor.
+
+If the Pinpoint heading is right, the robot ends up pointing exactly where it started. Tell Claude how many degrees it is short of or past the start, and which way. It also shows how much the heading drifts while the robot stands still for 5 s.
+
 ### Flywheel Idle Test
 
 Should the flywheel idle (spin slowly between shots), and how fast? There are three choices:
