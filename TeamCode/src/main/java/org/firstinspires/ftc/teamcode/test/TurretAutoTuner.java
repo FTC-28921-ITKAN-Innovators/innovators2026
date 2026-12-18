@@ -110,7 +110,7 @@ public class TurretAutoTuner extends LinearOpMode {
             finished = true;
         } catch (Abort e) {
             turret.stop();
-            lines.add("STOPPED EARLY: " + e.getMessage());
+            lines.add("STOPPED EARLY in step \"" + phase + "\": " + e.getMessage());
         }
         turret.stop();
         if (!finished) restoreStartNumbers();
@@ -153,12 +153,12 @@ public class TurretAutoTuner extends LinearOpMode {
 
         // 2. Speed
         phase = "2/6 SPEED";
-        double speedLeft = speedAt(0.5, +1);
-        double speedRight = speedAt(0.5, -1);
-        lines.add(String.format(Locale.US, "Speed at 0.5 power: left %.0f deg/s, right %.0f deg/s (the code assumes %.0f at full power)",
-                speedLeft, speedRight, Turret.MAX_DEG_PER_SEC));
-        if (speedLeft < 20.0 || speedRight < 20.0) {
-            throw new Abort("the turret is very slow at 0.5 power: check the servos and the wiring");
+        double speedLeft = speedAt(0.25, +1);
+        double speedRight = speedAt(0.25, -1);
+        lines.add(String.format(Locale.US, "Speed at 0.25 power: left %.0f deg/s, right %.0f deg/s (about %.0f at full power; the code assumes %.0f)",
+                speedLeft, speedRight, 4.0 * 0.5 * (speedLeft + speedRight), Turret.MAX_DEG_PER_SEC));
+        if (speedLeft < 10.0 || speedRight < 10.0) {
+            throw new Abort("the turret is very slow at 0.25 power: check the servos and the wiring");
         }
 
         // 3. Limits
@@ -219,6 +219,7 @@ public class TurretAutoTuner extends LinearOpMode {
                 check();
                 turret.testServo(i, 0.5);
                 tick();
+                if (Math.abs(turret.angle() - FRONT) > 60.0) break;   // never near a limit
             }
             turret.stop();
             delta[i] = turret.angle() - a0;
@@ -298,25 +299,28 @@ public class TurretAutoTuner extends LinearOpMode {
         return lowestMoving;
     }
 
-    /** The turret's speed at this power, degrees per second. */
+    /** The turret's speed at this power, degrees per second. Stops after 60 degrees so it never gets near a limit. */
     private double speedAt(double power, int dir) {
         goTo(FRONT, 6.0);
         pause(0.3);
         double t0 = clock.seconds();
         double startAngle = Double.NaN;
-        double endAngle = 0.0;
+        double endAngle = turret.angle();
         double startTime = 0.0;
-        while (clock.seconds() - t0 < 0.4) {
+        double endTime = 0.0;
+        while (clock.seconds() - t0 < 0.5) {
             check();
             turret.testPower(dir * power);
             tick();
             double t = clock.seconds() - t0;
             if (Double.isNaN(startAngle) && t >= 0.1) { startAngle = turret.angle(); startTime = t; }
             endAngle = turret.angle();
+            endTime = t;
+            if (Math.abs(endAngle - FRONT) > 60.0) break;
         }
-        double t = clock.seconds() - t0;
         turret.testPower(0.0);
-        return Math.abs(endAngle - startAngle) / Math.max(1e-3, t - startTime);
+        if (Double.isNaN(startAngle) || endTime - startTime < 0.02) return 999.0;   // too fast to time: certainly moving
+        return Math.abs(endAngle - startAngle) / (endTime - startTime);
     }
 
     // ---------------------------------------------------------------- step 3: limits
