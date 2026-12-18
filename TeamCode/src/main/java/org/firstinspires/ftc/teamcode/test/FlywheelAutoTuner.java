@@ -48,6 +48,8 @@ public class FlywheelAutoTuner extends LinearOpMode {
     private double maxRpmSeen = 0.0;
     private double topRpm = 0.0;
     private double worstRippleRpm = 0.0;
+    private double worstDropPct = 0.0;
+    private boolean slowedAtHighPower = false;
 
     @Override
     public void runOpMode() {
@@ -130,27 +132,51 @@ public class FlywheelAutoTuner extends LinearOpMode {
 
     private void curve() {
         phase = "2/4 CURVE";
+        double previousMedian = 0.0;
         for (double power : POWERS) {
             double t0 = clock.seconds();
-            double sum = 0.0, amps = 0.0;
-            int n = 0;
+            List<Double> steady = new ArrayList<>();
+            StringBuilder trace = new StringBuilder();
+            double winMin = Double.MAX_VALUE, winMax = -Double.MAX_VALUE;
+            double winStart = 0.0;
+            double amps = 0.0, ampsNow = 0.0;
+            int loop = 0;
             double v = volts();
-            double ampsNow = 0.0;
-            while (clock.seconds() - t0 < 3.5) {
+            while (clock.seconds() - t0 < 4.0) {
                 check();
                 motor.setPower(power);
                 double rpm = rpm();
-                maxRpmSeen = Math.max(maxRpmSeen, rpm);
                 double t = clock.seconds() - t0;
-                if (t > 2.5) { sum += rpm; n++; }
-                if (n % 10 == 1) ampsNow = flywheel.currentAmps();
+                maxRpmSeen = Math.max(maxRpmSeen, rpm);
+                if (t > 2.5) steady.add(rpm);
+                winMin = Math.min(winMin, rpm);
+                winMax = Math.max(winMax, rpm);
+                if (t - winStart >= 1.0) {
+                    trace.append(String.format(Locale.US, "%.0f-%.0f ", winMin, winMax));
+                    winMin = Double.MAX_VALUE; winMax = -Double.MAX_VALUE; winStart = t;
+                }
+                if (++loop % 10 == 1) ampsNow = flywheel.currentAmps();
                 if (t > 2.5) amps = Math.max(amps, ampsNow);
                 show(false);
             }
-            double rpm = n > 0 ? sum / n : 0.0;
-            topRpm = Math.max(topRpm, rpm);
-            lines.add(String.format(Locale.US, "Power %.2f: %.0f rpm (%.0f ticks/s), %.1f A, battery %.2f V",
-                    power, rpm, rpm * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, amps, v));
+            List<Double> sorted = new ArrayList<>(steady);
+            java.util.Collections.sort(sorted);
+            double median = sorted.isEmpty() ? 0.0 : sorted.get(sorted.size() / 2);
+            double sum = 0.0;
+            int drops = 0;
+            for (double r : steady) {
+                sum += r;
+                if (r < 0.5 * median) drops++;
+            }
+            double mean = steady.isEmpty() ? 0.0 : sum / steady.size();
+            double dropPct = steady.isEmpty() ? 0.0 : 100.0 * drops / steady.size();
+            worstDropPct = Math.max(worstDropPct, dropPct);
+            if (previousMedian > 0.0 && median < 0.93 * previousMedian) slowedAtHighPower = true;
+            previousMedian = median;
+            topRpm = Math.max(topRpm, median);
+            lines.add(String.format(Locale.US, "Power %.2f: median %.0f rpm (%.0f ticks/s), average %.0f, dropouts %.0f%%, %.1f A, %.2f V",
+                    power, median, median * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, mean, dropPct, amps, v));
+            lines.add("   rpm per second (low-high): " + trace.toString().trim());
         }
     }
 
@@ -190,7 +216,11 @@ public class FlywheelAutoTuner extends LinearOpMode {
             while (clock.seconds() - t0 < 9.0) {
                 check();
                 flywheel.update(1.0);   // any positive speed: BANG_BANG holds setBangTarget()
-                if (flywheel.encoderFault()) throw new Abort("the flywheel's own encoder check tripped: " + flywheel.faultReason());
+                if (flywheel.encoderFault()) {
+                    flywheel.stop();
+                    throw new Abort("the flywheel's own encoder check tripped at " + Math.round(tps) + " ticks/s: " + flywheel.faultReason()
+                            + ". The encoder reading jumps (see the dropouts above).");
+                }
                 double rpm = rpm();
                 double t = clock.seconds() - t0;
                 if (Double.isNaN(reached) && Math.abs(rpm - targetRpm) <= Flywheel.READY_TOLERANCE_RPM) reached = t;
@@ -232,8 +262,16 @@ public class FlywheelAutoTuner extends LinearOpMode {
         } else {
             tol = String.format(Locale.US, "READY_TOLERANCE_RPM %.0f is fine (worst ripple %.0f rpm).", Flywheel.READY_TOLERANCE_RPM, worstRippleRpm);
         }
-        return String.format(Locale.US, "RESULT: top speed %.0f rpm (%.0f ticks/s) at full power. %s Send these lines to Claude.",
-                topRpm, topRpm * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, tol);
+        String diagnosis;
+        if (worstDropPct >= 2.0) {
+            diagnosis = String.format(Locale.US, "ENCODER DROPS OUT (up to %.0f%% of reads): the encoder cable or connector is the problem, not the motor.", worstDropPct);
+        } else if (slowedAtHighPower) {
+            diagnosis = "The wheel got SLOWER at higher power with a clean encoder: something drags or slips (belt, rubbing part, bearing).";
+        } else {
+            diagnosis = "Speed rises with power and the encoder is clean.";
+        }
+        return String.format(Locale.US, "RESULT: top speed %.0f rpm (%.0f ticks/s). %s %s Send these lines to Claude.",
+                topRpm, topRpm * Flywheel.TICKS_PER_REV / 60.0 / Flywheel.GEAR_RATIO, diagnosis, tol);
     }
 
     private void show(boolean force) {
