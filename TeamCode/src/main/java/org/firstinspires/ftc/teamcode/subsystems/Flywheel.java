@@ -133,6 +133,14 @@ public class Flywheel {
     private boolean openLoopWanted = false;
     private String faultReason = "";           // why the last encoder fault happened (for the Driver Station)
     private final Hybrid hybrid = new Hybrid();
+    /**
+     * Throws away noisy encoder reads. The Auto Tuner saw this wheel's speed read -1900 and 7300 rpm
+     * for a moment at high power (a bad cable or connector). A median of the last few reads ignores
+     * those spikes. Costs about 3 loops of delay. Turn it off only to see the raw readings.
+     */
+    public static boolean FILTER_ENCODER = true;
+    private final VelocityFilter velocityFilter = new VelocityFilter();
+    private double filteredTps = 0.0;
     private double volts = Double.NaN;
     private final ElapsedTime sinceSpinUp = new ElapsedTime();
     private final ElapsedTime sinceVoltage = new ElapsedTime();
@@ -207,6 +215,10 @@ public class Flywheel {
     }
 
     private void run(double wantedRpm) {
+        double rawTps = motor.getVelocity();   // once per loop: the filter counts loops
+        filteredTps = FILTER_ENCODER
+                ? velocityFilter.update(rawTps, MAX_MOTOR_RPM * TICKS_PER_REV / 60.0 / GEAR_RATIO)
+                : rawTps;
         if (encoderFault && openLoopOnFault && enabled) {
             // No speed feedback: send a fixed power for the wanted speed. The battery changes it, so
             // the power is scaled up as the voltage drops. 0 still coasts.
@@ -246,7 +258,7 @@ public class Flywheel {
         if (CONTROL == Control.BANG_BANG) {
             leaveVelocityMode();
             // Full power while slower than the fixed speed, off (coast) while faster
-            setPower(bangBangPower(motor.getVelocity(), bangTicks()));
+            setPower(bangBangPower(filteredTps, bangTicks()));
         } else if (CONTROL == Control.HUB_PIDF) {
             if (!velocityControl) {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -279,6 +291,32 @@ public class Flywheel {
         }
     }
 
+    /**
+     * A median filter for the encoder speed, with no hardware (checked on a laptop). Keeps the last
+     * SAMPLES reads and returns their median, so up to 3 bad reads in 7 change nothing. A read
+     * faster than the motor can go (maxTps x 1.15) is bad too: it is replaced by the last answer.
+     */
+    public static class VelocityFilter {
+        public static final int SAMPLES = 7;
+        private final double[] samples = new double[SAMPLES];
+        private int count = 0;
+        private int next = 0;
+        private double last = 0.0;
+
+        public void reset() { count = 0; next = 0; last = 0.0; }
+
+        public double update(double rawTps, double maxTps) {
+            if (Double.isNaN(rawTps) || Math.abs(rawTps) > maxTps * 1.15) rawTps = count > 0 ? last : 0.0;
+            samples[next] = rawTps;
+            next = (next + 1) % SAMPLES;
+            if (count < SAMPLES) count++;
+            double[] sorted = java.util.Arrays.copyOf(samples, count);
+            java.util.Arrays.sort(sorted);
+            last = sorted[count / 2];
+            return last;
+        }
+    }
+
     /** The BANG_BANG control law, with no hardware: full power below the target speed, else off. */
     public static double bangBangPower(double ticksPerSec, double targetTicksPerSec) {
         if (Double.isNaN(ticksPerSec) || !(targetTicksPerSec > 0.0)) return 0.0;
@@ -291,7 +329,7 @@ public class Flywheel {
     }
 
     /** Flywheel speed in encoder ticks per second, for telemetry. */
-    public double currentTicksPerSec() { return motor.getVelocity(); }
+    public double currentTicksPerSec() { return filteredTps; }
 
     /**
      * The HYBRID control law, with no hardware (so it can be tested on a laptop).
@@ -392,6 +430,7 @@ public class Flywheel {
         lastPower = Double.NaN;
         lastCommandedTps = Double.NaN;
         hybrid.reset();
+        velocityFilter.reset();
         encoderFault = false;
         enabled = true;
     }
@@ -428,7 +467,7 @@ public class Flywheel {
     }
 
     public double currentRpm() {
-        return motor.getVelocity() * 60.0 / TICKS_PER_REV * GEAR_RATIO;
+        return filteredTps * 60.0 / TICKS_PER_REV * GEAR_RATIO;
     }
 
     public boolean atSpeed() {

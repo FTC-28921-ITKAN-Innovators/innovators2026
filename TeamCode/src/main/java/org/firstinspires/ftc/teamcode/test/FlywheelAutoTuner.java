@@ -221,7 +221,7 @@ public class FlywheelAutoTuner extends LinearOpMode {
                     throw new Abort("the flywheel's own encoder check tripped at " + Math.round(tps) + " ticks/s: " + flywheel.faultReason()
                             + ". The encoder reading jumps (see the dropouts above).");
                 }
-                double rpm = rpm();
+                double rpm = flywheel.currentRpm();   // what the control sees (filtered)
                 double t = clock.seconds() - t0;
                 if (Double.isNaN(reached) && Math.abs(rpm - targetRpm) <= Flywheel.READY_TOLERANCE_RPM) reached = t;
                 if (t > 5.5) { min = Math.min(min, rpm); max = Math.max(max, rpm); sum += rpm; n++; }
