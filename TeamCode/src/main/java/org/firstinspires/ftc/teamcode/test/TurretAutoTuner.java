@@ -1,0 +1,515 @@
+package org.firstinspires.ftc.teamcode.test;
+
+import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.RobotLog;
+
+import org.firstinspires.ftc.teamcode.OpModeStorage;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Tunes the turret by itself. Press Start and wait about 6 to 8 minutes. Nothing else to press.
+ *
+ * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
+ * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
+ *
+ * It runs five steps:
+ *   1. FRICTION   ramps the servo power up until the turret just moves (each way), then down until
+ *                 it just stops. Sets STALL_DEADBAND and the KS candidates.
+ *   2. SPEED      runs at half power each way and reports the turret's speed (a wiring check).
+ *   3. GAINS      tries different KS, KD, KP: moves the turret 25 degrees and 8 degrees each way and
+ *                 scores each try on overshoot, settling time, shaking and the error left at the end.
+ *   4. SPIN FF    pretends the robot spins left and right and tries ROBOT_TURN_FF values.
+ *   5. DRIVE FF   pretends the robot drives sideways and tries DRIVE_FF values.
+ *
+ * Before Start: turret STRAIGHT (out the right side). A zeroes it again (in INIT).
+ * To stop at any time: hold B, or press STOP. The turret stops at once.
+ *
+ * When it finishes it SETS the numbers in Turret (until the robot app restarts) and shows them.
+ * Send them to Claude, or copy them into subsystems/Turret.java. Nothing is written to disk.
+ *
+ * If the turret faults more than 4 times it gives up. The best numbers found so far are NOT
+ * applied when it stops early: the turret goes back to the numbers it started with.
+ */
+@TeleOp(name = "Turret Auto Tuner", group = "Test")
+public class TurretAutoTuner extends LinearOpMode {
+
+    /** Thrown to leave a step early (B, STOP, a limit, too many faults). */
+    private static class Abort extends RuntimeException {
+        Abort(String message) { super(message); }
+    }
+
+    private static final double FRONT = 0.0;                 // aim straight ahead of the robot: the middle of the range
+    private static final Pose ROBOT = new Pose(72.0, 72.0, 0.0);
+    private static final double SPOT_DISTANCE_IN = 48.0;
+    private static final double EDGE_MARGIN_DEG = 8.0;       // abort if the turret gets this near a limit
+    private static final int MAX_FAULTS = 4;
+
+    private Turret turret;
+    private final ElapsedTime clock = new ElapsedTime();
+    private final List<String> lines = new ArrayList<>();
+    private String phase = "";
+    private double lastShow = -1.0;
+    private int faults = 0;
+
+    // The numbers the turret had when we started
+    private double startKp, startKd, startKs, startDeadband, startRobotFf, startDriveFf;
+    // The best numbers found so far
+    private double kp, kd, ks, deadband, robotFf, driveFf;
+
+    @Override
+    public void runOpMode() {
+        turret = new Turret(hardwareMap, true);   // zero now: the turret must be straight
+        OpModeStorage.turretHomed = true;
+        startKp = Turret.KP; startKd = Turret.KD; startKs = Turret.KS;
+        startDeadband = Turret.STALL_DEADBAND;
+        startRobotFf = Turret.ROBOT_TURN_FF; startDriveFf = Turret.DRIVE_FF;
+        kp = startKp; kd = startKd; ks = startKs; deadband = startDeadband;
+        robotFf = startRobotFf; driveFf = startDriveFf;
+
+        while (!isStarted() && !isStopRequested()) {
+            if (gamepad1.aWasPressed()) turret.zero();
+            telemetry.addLine("TURRET AUTO TUNER: takes about 6 to 8 minutes.");
+            telemetry.addLine("1. Turret STRAIGHT (out the right side). Press A to zero here again.");
+            telemetry.addLine("2. Keep your hands and wires clear: the turret will move by itself.");
+            telemetry.addLine("3. Battery should be charged (above 12.5 V).");
+            telemetry.addLine("4. Press Start. Hold B or press STOP to stop at any time.");
+            telemetry.addData("Turret encoder", turret.encoderLine());
+            telemetry.update();
+            idle();
+        }
+        if (isStopRequested()) return;
+
+        boolean finished = false;
+        try {
+            runAll();
+            finished = true;
+        } catch (Abort e) {
+            turret.stop();
+            lines.add("STOPPED EARLY: " + e.getMessage());
+        }
+        turret.stop();
+        if (!finished) restoreStartNumbers();
+
+        phase = finished ? "DONE" : "STOPPED";
+        String result = resultText();
+        lines.add(result);
+        RobotLog.ii("TurretAutoTuner", result);
+        telemetry.log().add(result);
+        while (opModeIsActive()) {
+            show(true);
+            sleep(200);
+        }
+    }
+
+    // ---------------------------------------------------------------- the five steps
+
+    private void runAll() {
+        phase = "Moving to the middle";
+        show(true);
+        useSafeNumbers();
+        goTo(FRONT, 6.0);
+
+        // 1. Friction
+        phase = "1/5 FRICTION";
+        double breakLeft = breakaway(+1);
+        double breakRight = breakaway(-1);
+        double keepLeft = keepMoving(+1, breakLeft);
+        double keepRight = keepMoving(-1, breakRight);
+        double breakAvg = 0.5 * (breakLeft + breakRight);
+        double keepAvg = 0.5 * (keepLeft + keepRight);
+        lines.add(String.format(Locale.US, "Starts moving: left %.3f, right %.3f. Keeps moving: left %.3f, right %.3f",
+                breakLeft, breakRight, keepLeft, keepRight));
+        deadband = Math.max(0.12, Math.round(2.0 * breakAvg * 100.0) / 100.0);
+        Turret.STALL_DEADBAND = deadband;
+        double ksCenter = 0.5 * (breakAvg + keepAvg);
+
+        // 2. Speed
+        phase = "2/5 SPEED";
+        double speedLeft = speedAt(0.5, +1);
+        double speedRight = speedAt(0.5, -1);
+        lines.add(String.format(Locale.US, "Speed at 0.5 power: left %.0f deg/s, right %.0f deg/s (the code assumes %.0f at full power)",
+                speedLeft, speedRight, Turret.MAX_DEG_PER_SEC));
+        if (speedLeft < 20.0 || speedRight < 20.0) {
+            throw new Abort("the turret is very slow at 0.5 power: check the servos and the wiring");
+        }
+
+        // 3. Gains: KS, then KD, then KP, then KD again
+        phase = "3/5 GAINS";
+        double[] ksFractions = {0.6, 0.75, 0.9, 1.05, 1.2};
+        double bestCost = Double.MAX_VALUE;
+        for (double f : ksFractions) {
+            double candidate = Math.round(ksCenter * f * 1000.0) / 1000.0;
+            double cost = evaluate(candidate, kp, kd);
+            note("KS", candidate, cost);
+            if (cost < bestCost) { bestCost = cost; ks = candidate; }
+        }
+        bestCost = pickBest("KD", new double[]{0.0001, 0.0002, 0.0003, 0.0004, 0.0006}, 2);
+        bestCost = pickBest("KP", new double[]{0.0015, 0.002, 0.003, 0.004, 0.006}, 1);
+        bestCost = pickBest("KD", new double[]{0.0001, 0.0002, 0.0003, 0.0004, 0.0006}, 2);
+        lines.add(String.format(Locale.US, "Gains: KS %.3f, KP %.4f, KD %.4f (score %.1f, lower is better)", ks, kp, kd, bestCost));
+
+        // 4. Spin feedforward
+        phase = "4/5 SPIN FF";
+        robotFf = searchFeedforward(true);
+        lines.add(String.format(Locale.US, "ROBOT_TURN_FF %.2f", robotFf));
+
+        // 5. Drive feedforward
+        phase = "5/5 DRIVE FF";
+        driveFf = searchFeedforward(false);
+        lines.add(String.format(Locale.US, "DRIVE_FF %.2f", driveFf));
+
+        applyBestNumbers();
+        goTo(FRONT, 6.0);
+    }
+
+    // ---------------------------------------------------------------- step 1 and 2: friction, speed
+
+    /** Raises the power slowly until the turret moves 1.5 degrees. Returns that power. */
+    private double breakaway(int dir) {
+        goTo(FRONT, 6.0);
+        pause(0.3);
+        double start = turret.angle();
+        for (double p = 0.02; p <= 0.30; p += 0.005) {
+            double stepStart = clock.seconds();
+            while (clock.seconds() - stepStart < 0.35) {
+                check();
+                turret.testPower(dir * p);
+                tick();
+                if (Math.abs(turret.angle() - start) >= 1.5) {
+                    turret.testPower(0.0);
+                    return p;
+                }
+            }
+        }
+        turret.testPower(0.0);
+        throw new Abort("the turret did not move even at 0.30 power: check the servos and the encoder");
+    }
+
+    /** Gets the turret moving, then lowers the power until it stops. Returns the lowest power that kept it moving. */
+    private double keepMoving(int dir, double breakPower) {
+        goTo(FRONT, 6.0);
+        pause(0.3);
+        double startAngle = turret.angle();
+        double p = Math.min(0.30, breakPower * 1.6);
+        double lowestMoving = p;
+        while (p >= 0.02) {
+            double t0 = clock.seconds();
+            double mid = Double.NaN;
+            while (clock.seconds() - t0 < 0.4) {
+                check();
+                turret.testPower(dir * p);
+                tick();
+                if (Double.isNaN(mid) && clock.seconds() - t0 >= 0.1) mid = turret.angle();
+            }
+            double speed = Math.abs(turret.angle() - mid) / 0.3;
+            if (speed < 5.0) break;
+            lowestMoving = p;
+            if (Math.abs(turret.angle() - startAngle) > 70.0) break;   // travelled far enough
+            p -= 0.01;
+        }
+        turret.testPower(0.0);
+        return lowestMoving;
+    }
+
+    /** The turret's speed at this power, degrees per second. */
+    private double speedAt(double power, int dir) {
+        goTo(FRONT, 6.0);
+        pause(0.3);
+        double t0 = clock.seconds();
+        double startAngle = Double.NaN;
+        double endAngle = 0.0;
+        double startTime = 0.0;
+        while (clock.seconds() - t0 < 0.4) {
+            check();
+            turret.testPower(dir * power);
+            tick();
+            double t = clock.seconds() - t0;
+            if (Double.isNaN(startAngle) && t >= 0.1) { startAngle = turret.angle(); startTime = t; }
+            endAngle = turret.angle();
+        }
+        double t = clock.seconds() - t0;
+        turret.testPower(0.0);
+        return Math.abs(endAngle - startAngle) / Math.max(1e-3, t - startTime);
+    }
+
+    // ---------------------------------------------------------------- step 3: gains
+
+    /**
+     * Tries each value for one gain (which = 1 is KP, 2 is KD), keeps the best and returns its score.
+     */
+    private double pickBest(String name, double[] values, int which) {
+        double best = Double.MAX_VALUE;
+        double bestValue = which == 1 ? kp : kd;
+        for (double v : values) {
+            double cost = which == 1 ? evaluate(ks, v, kd) : evaluate(ks, kp, v);
+            note(name, v, cost);
+            if (cost < best) { best = cost; bestValue = v; }
+        }
+        if (which == 1) kp = bestValue; else kd = bestValue;
+        return best;
+    }
+
+    /** Four moves in a row with these numbers: 25 degrees each way, then 8 degrees each way. Lower is better. */
+    private double evaluate(double tryKs, double tryKp, double tryKd) {
+        double lo = FRONT - 12.5;
+        double hi = FRONT + 12.5;
+        double[][] moves = {{lo, hi}, {hi, lo}, {lo, lo + 8.0}, {lo + 8.0, lo}};
+        useSafeNumbers();
+        goTo(lo, 6.0);
+        setGains(tryKs, tryKp, tryKd);
+        double total = 0.0;
+        for (double[] m : moves) total += runStep(m[0], m[1]);
+        useSafeNumbers();
+        return total;
+    }
+
+    /** One move from one angle to another, using whichever gains are set. Returns its score. */
+    private double runStep(double from, double to) {
+        double direction = Math.signum(to - from);
+        double length = 1.3;
+        double t0 = clock.seconds();
+        double overshoot = 0.0;
+        double lastOutside = 0.0;
+        double finalSum = 0.0;
+        int finalCount = 0;
+        int crossings = 0;
+        int lastSign = (int) Math.signum(to - from);
+        double penalty = 0.0;
+        Pose goal = spotAt(ROBOT, to);
+        while (true) {
+            double t = clock.seconds() - t0;
+            if (t >= length) break;
+            check();
+            turret.update(ROBOT, 0.0, goal, 0.0);
+            tick();
+            if (handleFault()) { penalty += 100.0; break; }
+            double angle = turret.angle();
+            double error = to - angle;                       // positive: still has to move in the move's direction
+            overshoot = Math.max(overshoot, direction * (angle - to));
+            if (Math.abs(error) > 3.0) lastOutside = t;
+            if (t >= length - 0.3) { finalSum += Math.abs(error); finalCount++; }
+            if (Math.abs(error) > 1.0) {
+                int sign = (int) Math.signum(error);
+                if (sign != lastSign) { crossings++; lastSign = sign; }
+            }
+        }
+        double finalError = finalCount > 0 ? finalSum / finalCount : 10.0;
+        return penalty + 2.0 * overshoot + 1.5 * finalError + 3.0 * lastOutside + 3.0 * crossings;
+    }
+
+    // ---------------------------------------------------------------- steps 4 and 5: feedforward
+
+    /** Tries ROBOT_TURN_FF (spin = true) or DRIVE_FF values, then fine steps around the best. Returns the best value. */
+    private double searchFeedforward(boolean spin) {
+        double[] coarse = {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6};
+        double best = Double.MAX_VALUE;
+        double bestValue = spin ? robotFf : driveFf;
+        for (double v : coarse) {
+            double cost = ffCost(spin, v);
+            note(spin ? "ROBOT_TURN_FF" : "DRIVE_FF", v, cost);
+            if (cost < best) { best = cost; bestValue = v; }
+        }
+        double center = bestValue;
+        for (double d : new double[]{-0.1, 0.1}) {
+            double v = center + d;
+            if (v < 0.0) continue;
+            double cost = ffCost(spin, v);
+            note(spin ? "ROBOT_TURN_FF" : "DRIVE_FF", v, cost);
+            if (cost < best) { best = cost; bestValue = v; }
+        }
+        return Math.round(bestValue * 100.0) / 100.0;
+    }
+
+    private double ffCost(boolean spin, double value) {
+        if (spin) { Turret.ROBOT_TURN_FF = value; Turret.DRIVE_FF = driveFf; }
+        else { Turret.ROBOT_TURN_FF = robotFf; Turret.DRIVE_FF = value; }
+        double a = runMotion(spin, +1.0);
+        double b = runMotion(spin, -1.0);
+        return a + b;
+    }
+
+    /**
+     * Pretends the robot spins (35 degrees out and back) or drives sideways (36 in out and back)
+     * past a spot 48 in ahead, over 2.4 s, and scores how far the turret falls behind or gets ahead.
+     */
+    private double runMotion(boolean spin, double sign) {
+        useSafeNumbers();
+        goTo(FRONT, 6.0);
+        pause(0.2);
+        setGains(ks, kp, kd);
+        Pose spot = spotAt(ROBOT, FRONT);
+        double period = 2.4;
+        double total = period + 0.6;
+        double heading = Math.toRadians(35.0) * sign;
+        double sideways = 36.0 * sign;
+        double sumSq = 0.0;
+        double peak = 0.0;
+        int count = 0;
+        double vx = 0.0, vy = 0.0;
+        Pose lastPivot = null;
+        double lastT = 0.0;
+        double t0 = clock.seconds();
+        double penalty = 0.0;
+        while (true) {
+            double t = clock.seconds() - t0;
+            if (t >= total) break;
+            check();
+            double phaseAngle = t < period ? 2.0 * Math.PI * t / period : 0.0;
+            double s = t < period ? (1.0 - Math.cos(phaseAngle)) / 2.0 : 0.0;
+            double ds = t < period ? Math.PI / period * Math.sin(phaseAngle) : 0.0;
+            Pose pose = spin ? new Pose(ROBOT.x(), ROBOT.y(), heading * s)
+                             : new Pose(ROBOT.x(), ROBOT.y() + sideways * s, 0.0);
+            double omega = spin ? heading * ds : 0.0;
+            Pose pivot = Turret.pivotPose(pose);
+            double dt = Math.max(t - lastT, 1e-3);
+            if (lastPivot != null) {                                   // smoothed, like the TRACK mode
+                vx += 0.3 * ((pivot.x() - lastPivot.x()) / dt - vx);
+                vy += 0.3 * ((pivot.y() - lastPivot.y()) / dt - vy);
+            }
+            lastPivot = pivot;
+            lastT = t;
+            double swing = Turret.goalSwingDegPerSec(pivot.x(), pivot.y(), spot.x(), spot.y(), vx, vy);
+            turret.update(pose, omega, spot, swing);
+            tick();
+            if (handleFault()) { penalty += 100.0; break; }
+            double error = turret.targetAngle() - turret.angle();
+            sumSq += error * error;
+            peak = Math.max(peak, Math.abs(error));
+            count++;
+        }
+        double rms = count > 0 ? Math.sqrt(sumSq / count) : 50.0;
+        useSafeNumbers();
+        return penalty + rms + 0.3 * peak;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** Moves the turret to this angle (from the robot's front) with the numbers it started with, and waits until it is close. */
+    private void goTo(double degrees, double timeoutSeconds) {
+        useSafeNumbers();
+        Pose goal = spotAt(ROBOT, degrees);
+        double t0 = clock.seconds();
+        double closeSince = -1.0;
+        while (clock.seconds() - t0 < timeoutSeconds) {
+            check();
+            turret.update(ROBOT, 0.0, goal, 0.0);
+            tick();
+            if (handleFault()) continue;
+            if (Math.abs(turret.angle() - degrees) < 3.0) {
+                if (closeSince < 0.0) closeSince = clock.seconds();
+                if (clock.seconds() - closeSince > 0.3) break;
+            } else {
+                closeSince = -1.0;
+            }
+        }
+        turret.testPower(0.0);
+    }
+
+    /** The numbers the turret started with: known to be calm enough to move it around safely. */
+    private void useSafeNumbers() {
+        setGains(startKs, startKp, startKd);
+        Turret.STALL_DEADBAND = Math.max(startDeadband, deadband);
+    }
+
+    private void setGains(double newKs, double newKp, double newKd) {
+        Turret.KS = newKs;
+        Turret.KP = newKp;
+        Turret.KD = newKd;
+    }
+
+    private void applyBestNumbers() {
+        Turret.KS = ks;
+        Turret.KP = kp;
+        Turret.KD = kd;
+        Turret.STALL_DEADBAND = deadband;
+        Turret.ROBOT_TURN_FF = robotFf;
+        Turret.DRIVE_FF = driveFf;
+    }
+
+    private void restoreStartNumbers() {
+        Turret.KS = startKs;
+        Turret.KP = startKp;
+        Turret.KD = startKd;
+        Turret.STALL_DEADBAND = startDeadband;
+        Turret.ROBOT_TURN_FF = startRobotFf;
+        Turret.DRIVE_FF = startDriveFf;
+    }
+
+    /** True if the turret had a fault (it is cleared). Gives up after too many. */
+    private boolean handleFault() {
+        String fault = turret.fault();
+        if (fault == null) return false;
+        faults++;
+        turret.clearFault();
+        lines.add("Fault " + faults + ": " + fault);
+        if (faults > MAX_FAULTS) throw new Abort("the turret faulted " + faults + " times: " + fault);
+        return true;
+    }
+
+    /** Stops the whole tuner if B is held, STOP is pressed, or the turret is too near a limit. */
+    private void check() {
+        if (isStopRequested()) throw new Abort("STOP pressed");
+        if (gamepad1.b) throw new Abort("B held");
+        double a = turret.angle();
+        if (a > Turret.maxAngle() - EDGE_MARGIN_DEG || a < Turret.minAngle() + EDGE_MARGIN_DEG) {
+            throw new Abort(String.format(Locale.US, "the turret got too close to a limit (angle %.0f)", a));
+        }
+    }
+
+    private void pause(double seconds) {
+        double t0 = clock.seconds();
+        while (clock.seconds() - t0 < seconds) {
+            check();
+            turret.testPower(0.0);
+            tick();
+        }
+    }
+
+    /** A point SPOT_DISTANCE_IN from the turret, this many degrees from the robot's front. */
+    private static Pose spotAt(Pose robot, double degreesFromFront) {
+        Pose pivot = Turret.pivotPose(robot);
+        double field = robot.heading() + Math.toRadians(degreesFromFront);
+        return new Pose(pivot.x() + SPOT_DISTANCE_IN * Math.cos(field),
+                pivot.y() + SPOT_DISTANCE_IN * Math.sin(field), 0.0);
+    }
+
+    private void note(String name, double value, double cost) {
+        String text = String.format(Locale.US, "%s %.4f  score %.1f", name, value, cost);
+        lines.add(text);
+        show(true);
+    }
+
+    /** Refreshes the screen a few times a second. */
+    private void tick() {
+        show(false);
+    }
+
+    private void show(boolean force) {
+        double now = clock.seconds();
+        if (!force && now - lastShow < 0.3) return;
+        lastShow = now;
+        telemetry.addData("Step", phase);
+        telemetry.addData("Turret angle", "%.1f deg from the front, faults %d", turret.angle(), faults);
+        telemetry.addLine("Hold B or press STOP to stop.");
+        int from = Math.max(0, lines.size() - 14);
+        for (int i = from; i < lines.size(); i++) telemetry.addLine(lines.get(i));
+        telemetry.update();
+    }
+
+    private String resultText() {
+        boolean done = "DONE".equals(phase);
+        return String.format(Locale.US,
+                "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f",
+                done ? "RESULT (set until the robot app restarts, send these to Claude)"
+                     : "NOT APPLIED (numbers put back)",
+                done ? deadband : startDeadband, done ? ks : startKs, done ? kp : startKp,
+                done ? kd : startKd, done ? robotFf : startRobotFf, done ? driveFf : startDriveFf);
+    }
+}
