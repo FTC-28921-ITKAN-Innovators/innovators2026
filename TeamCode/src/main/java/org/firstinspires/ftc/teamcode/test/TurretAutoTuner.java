@@ -15,7 +15,7 @@ import java.util.Random;
 import java.util.Locale;
 
 /**
- * Tunes the turret by itself. Press Start and wait about 6 to 8 minutes. Nothing else to press.
+ * Tunes the turret by itself. Press Start and wait about 10 minutes. Nothing else to press.
  *
  * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
  * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
@@ -60,6 +60,12 @@ public class TurretAutoTuner extends LinearOpMode {
     private static final double SCALE_TOLERANCE = 0.03;
     private static final double LIMIT_MARGIN_DEG = 25.0;    // set the limits this far inside the real stops
     private static final double SEARCH_RANGE_DEG = 520.0;   // give up if no stop within this far of straight
+    private static final int REPEATS = 2;                   // every candidate is tried this many times and averaged
+    private static final double OMEGA_NOISE_RAD = 0.08;     // pretend Pinpoint spin speed noise (about 4.6 deg/s)
+    private static final double POS_NOISE_IN = 0.03;        // pretend Pinpoint position noise per loop
+
+    private static final double[] KD_VALUES = {0.00005, 0.0001, 0.0002, 0.0003, 0.0004, 0.0006};
+    private static final double[] KP_VALUES = {0.0005, 0.001, 0.0015, 0.002, 0.003, 0.004};
 
     private Turret turret;
     private final ElapsedTime clock = new ElapsedTime();
@@ -74,9 +80,9 @@ public class TurretAutoTuner extends LinearOpMode {
     private String validation = "";
 
     // The numbers the turret had when we started
-    private double startKp, startKd, startKs, startDeadband, startRobotFf, startDriveFf;
+    private double startKp, startKd, startKs, startDeadband, startRobotFf, startDriveFf, startMaxDps;
     // The best numbers found so far
-    private double kp, kd, ks, deadband, robotFf, driveFf;
+    private double kp, kd, ks, deadband, robotFf, driveFf, maxDps;
 
     @Override
     public void runOpMode() {
@@ -88,12 +94,13 @@ public class TurretAutoTuner extends LinearOpMode {
         limitMin = startMinAngle; limitMax = startMaxAngle;
         startTicksPerDegree = Turret.TICKS_PER_DEGREE;
         startRobotFf = Turret.ROBOT_TURN_FF; startDriveFf = Turret.DRIVE_FF;
+        startMaxDps = Turret.MAX_DEG_PER_SEC;
         kp = startKp; kd = startKd; ks = startKs; deadband = startDeadband;
-        robotFf = startRobotFf; driveFf = startDriveFf;
+        robotFf = startRobotFf; driveFf = startDriveFf; maxDps = startMaxDps;
 
         while (!isStarted() && !isStopRequested()) {
             if (gamepad1.aWasPressed()) turret.zero();
-            telemetry.addLine("TURRET AUTO TUNER: takes about 6 to 8 minutes.");
+            telemetry.addLine("TURRET AUTO TUNER: takes about 10 minutes.");
             telemetry.addLine("1. Turret STRAIGHT (out the right side). Press A to zero here again.");
             telemetry.addLine("2. Keep your hands and wires clear: the turret will move by itself.");
             telemetry.addLine("3. Battery should be charged (above 12.5 V).");
@@ -151,14 +158,23 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.STALL_DEADBAND = deadband;
         double ksCenter = 0.5 * (breakAvg + keepAvg);
 
-        // 2. Speed
+        // 2. Speed: two slow powers, so the line through them gives deg/s per unit of power
         phase = "2/6 SPEED";
-        double speedLeft = speedAt(0.25, +1);
-        double speedRight = speedAt(0.25, -1);
-        lines.add(String.format(Locale.US, "Speed at 0.25 power: left %.0f deg/s, right %.0f deg/s (about %.0f at full power; the code assumes %.0f)",
-                speedLeft, speedRight, 4.0 * 0.5 * (speedLeft + speedRight), Turret.MAX_DEG_PER_SEC));
-        if (speedLeft < 10.0 || speedRight < 10.0) {
-            throw new Abort("the turret is very slow at 0.25 power: check the servos and the wiring");
+        double s15 = 0.5 * (speedAt(0.15, +1) + speedAt(0.15, -1));
+        double s25 = 0.5 * (speedAt(0.25, +1) + speedAt(0.25, -1));
+        lines.add(String.format(Locale.US, "Speed: %.0f deg/s at 0.15 power, %.0f deg/s at 0.25 power", s15, s25));
+        if (s15 < 5.0 || s25 < 10.0) {
+            throw new Abort("the turret is very slow at 0.15 to 0.25 power: check the servos and the wiring");
+        }
+        double perPower = (s25 - s15) / 0.10;
+        if (s15 < 900.0 && s25 < 900.0 && perPower > 100.0 && perPower < 8000.0) {
+            maxDps = Math.round(perPower);
+            Turret.MAX_DEG_PER_SEC = maxDps;      // the feedforwards are scaled by this, so it must be the real speed
+            lines.add(String.format(Locale.US, "MAX_DEG_PER_SEC measured %.0f (the code assumed %.0f). The feedforwards now start from 1.0.",
+                    maxDps, startMaxDps));
+        } else {
+            maxDps = startMaxDps;
+            lines.add("Speed too fast to time well: MAX_DEG_PER_SEC left at " + Math.round(startMaxDps));
         }
 
         // 3. Limits
@@ -167,7 +183,7 @@ public class TurretAutoTuner extends LinearOpMode {
 
         // 4. Gains: KS, then KD, then KP, then KD again
         phase = "4/6 GAINS";
-        double[] ksFractions = {0.6, 0.75, 0.9, 1.05, 1.2};
+        double[] ksFractions = {0.4, 0.55, 0.7, 0.85, 1.0, 1.15};
         double bestCost = Double.MAX_VALUE;
         for (double f : ksFractions) {
             double candidate = Math.round(ksCenter * f * 1000.0) / 1000.0;
@@ -175,9 +191,9 @@ public class TurretAutoTuner extends LinearOpMode {
             note("KS", candidate, cost);
             if (cost < bestCost) { bestCost = cost; ks = candidate; }
         }
-        bestCost = pickBest("KD", new double[]{0.0001, 0.0002, 0.0003, 0.0004, 0.0006}, 2);
-        bestCost = pickBest("KP", new double[]{0.0015, 0.002, 0.003, 0.004, 0.006}, 1);
-        bestCost = pickBest("KD", new double[]{0.0001, 0.0002, 0.0003, 0.0004, 0.0006}, 2);
+        bestCost = pickBest("KD", KD_VALUES, 2);
+        bestCost = pickBest("KP", KP_VALUES, 1);
+        bestCost = pickBest("KD", KD_VALUES, 2);
         lines.add(String.format(Locale.US, "Gains: KS %.3f, KP %.4f, KD %.4f (score %.1f, lower is better)", ks, kp, kd, bestCost));
 
         // 5. Spin feedforward
@@ -196,7 +212,7 @@ public class TurretAutoTuner extends LinearOpMode {
         // 7. Final test
         phase = "FINAL TEST";
         try {
-            validation = finalTest();
+            validation = compareWithStart();
         } catch (Abort e) {
             if (isStopRequested() || gamepad1.b) throw e;
             validation = "FINAL TEST FAILED: " + e.getMessage();
@@ -441,10 +457,15 @@ public class TurretAutoTuner extends LinearOpMode {
     private double pickBest(String name, double[] values, int which) {
         double best = Double.MAX_VALUE;
         double bestValue = which == 1 ? kp : kd;
-        for (double v : values) {
+        int bestIndex = 0;
+        for (int i = 0; i < values.length; i++) {
+            double v = values[i];
             double cost = which == 1 ? evaluate(ks, v, kd) : evaluate(ks, kp, v);
             note(name, v, cost);
-            if (cost < best) { best = cost; bestValue = v; }
+            if (cost < best) { best = cost; bestValue = v; bestIndex = i; }
+        }
+        if (bestIndex == 0 || bestIndex == values.length - 1) {
+            lines.add(name + " best was at the edge of the values tried: the true best may be outside them.");
         }
         if (which == 1) kp = bestValue; else kd = bestValue;
         return best;
@@ -459,9 +480,11 @@ public class TurretAutoTuner extends LinearOpMode {
         goTo(lo, 6.0);
         setGains(tryKs, tryKp, tryKd);
         double total = 0.0;
-        for (double[] m : moves) total += runStep(m[0], m[1]);
+        for (int r = 0; r < REPEATS; r++) {
+            for (double[] m : moves) total += runStep(m[0], m[1]);
+        }
         useSafeNumbers();
-        return total;
+        return total / REPEATS;
     }
 
     /** One move from one angle to another, using whichever gains are set. Returns its score. */
@@ -502,7 +525,7 @@ public class TurretAutoTuner extends LinearOpMode {
 
     /** Tries ROBOT_TURN_FF (spin = true) or DRIVE_FF values, then fine steps around the best. Returns the best value. */
     private double searchFeedforward(boolean spin) {
-        double[] coarse = {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6};
+        double[] coarse = {0.4, 0.6, 0.8, 1.0, 1.2, 1.4};
         double best = Double.MAX_VALUE;
         double bestValue = spin ? robotFf : driveFf;
         for (double v : coarse) {
@@ -524,9 +547,9 @@ public class TurretAutoTuner extends LinearOpMode {
     private double ffCost(boolean spin, double value) {
         if (spin) { Turret.ROBOT_TURN_FF = value; Turret.DRIVE_FF = driveFf; }
         else { Turret.ROBOT_TURN_FF = robotFf; Turret.DRIVE_FF = value; }
-        double a = runMotion(spin, +1.0);
-        double b = runMotion(spin, -1.0);
-        return a + b;
+        double total = 0.0;
+        for (int r = 0; r < REPEATS; r++) total += runMotion(spin, +1.0) + runMotion(spin, -1.0);
+        return total / REPEATS;
     }
 
     /**
@@ -551,6 +574,7 @@ public class TurretAutoTuner extends LinearOpMode {
         double lastT = 0.0;
         double t0 = clock.seconds();
         double penalty = 0.0;
+        Random noise = new Random(11);   // the same noise for every candidate, so the comparison is fair
         while (true) {
             double t = clock.seconds() - t0;
             if (t >= total) break;
@@ -558,9 +582,10 @@ public class TurretAutoTuner extends LinearOpMode {
             double phaseAngle = t < period ? 2.0 * Math.PI * t / period : 0.0;
             double s = t < period ? (1.0 - Math.cos(phaseAngle)) / 2.0 : 0.0;
             double ds = t < period ? Math.PI / period * Math.sin(phaseAngle) : 0.0;
-            Pose pose = spin ? new Pose(ROBOT.x(), ROBOT.y(), heading * s)
-                             : new Pose(ROBOT.x(), ROBOT.y() + sideways * s, 0.0);
-            double omega = spin ? heading * ds : 0.0;
+            Pose pose = spin ? new Pose(ROBOT.x() + POS_NOISE_IN * noise.nextGaussian(), ROBOT.y() + POS_NOISE_IN * noise.nextGaussian(), heading * s)
+                             : new Pose(ROBOT.x() + POS_NOISE_IN * noise.nextGaussian(), ROBOT.y() + sideways * s + POS_NOISE_IN * noise.nextGaussian(), 0.0);
+            // The real spin speed is worked out from pose changes and is jumpy: pretend that too
+            double omega = (spin ? heading * ds : 0.0) + OMEGA_NOISE_RAD * noise.nextGaussian();
             Pose pivot = Turret.pivotPose(pose);
             double dt = Math.max(t - lastT, 1e-3);
             if (lastPivot != null) {                                   // smoothed, like the TRACK mode
@@ -585,8 +610,11 @@ public class TurretAutoTuner extends LinearOpMode {
 
     // ---------------------------------------------------------------- final test
 
-    /** 20 aims at random spots with the finished numbers. Returns a one-line verdict. */
-    private String finalTest() {
+    /**
+     * 20 aims at random spots with the numbers now set. Returns {worst end error, worst overshoot,
+     * average settle, new faults}.
+     */
+    private double[] finalTest() {
         Random random = new Random(7);
         double current = FRONT;
         double worstFinal = 0.0, worstOvershoot = 0.0, settleSum = 0.0;
@@ -620,11 +648,42 @@ public class TurretAutoTuner extends LinearOpMode {
             current = to;
             phase = "FINAL TEST " + (n + 1) + "/" + moves;
         }
-        int newFaults = faults - faultsBefore;
-        boolean pass = worstFinal < 3.0 && worstOvershoot < 8.0 && newFaults == 0;
-        return String.format(Locale.US,
-                "FINAL TEST %s: %d moves, worst end error %.1f deg, worst overshoot %.1f deg, average settle %.2f s, faults %d",
-                pass ? "PASSED" : "CHECK IT", moves, worstFinal, worstOvershoot, settleSum / moves, newFaults);
+        return new double[]{worstFinal, worstOvershoot, settleSum / moves, faults - faultsBefore};
+    }
+
+    /** Lower is better: the error left, the overshoot and the settling time, with a big penalty for faults. */
+    private static double finalScore(double[] r) {
+        return r[0] + r[1] + 2.0 * r[2] + 100.0 * r[3];
+    }
+
+    private static String finalLine(String label, double[] r) {
+        return String.format(Locale.US, "%s: worst end error %.1f deg, worst overshoot %.1f deg, average settle %.2f s, faults %.0f",
+                label, r[0], r[1], r[2], r[3]);
+    }
+
+    /**
+     * Runs the final test with the new numbers and again with the numbers the turret started with.
+     * Keeps the new gains only if they are not worse. The limits and the speed scale always stay.
+     */
+    private String compareWithStart() {
+        double[] tuned = finalTest();
+        lines.add(finalLine("FINAL TEST new numbers", tuned));
+        double[] oldNums;
+        Turret.KS = startKs; Turret.KP = startKp; Turret.KD = startKd; Turret.STALL_DEADBAND = Math.max(startDeadband, deadband);
+        goTo(FRONT, 6.0);
+        try {
+            oldNums = finalTest();
+        } finally {
+            applyBestNumbers();
+        }
+        lines.add(finalLine("FINAL TEST old numbers", oldNums));
+        if (finalScore(tuned) <= 1.1 * finalScore(oldNums) + 0.5) {
+            boolean pass = tuned[0] < 3.0 && tuned[1] < 8.0 && tuned[3] == 0.0;
+            return "NEW GAINS KEPT (not worse than the old ones)" + (pass ? ", and the test PASSED." : ", but the end error is still over 3 deg: CHECK IT.");
+        }
+        ks = startKs; kp = startKp; kd = startKd;
+        Turret.KS = ks; Turret.KP = kp; Turret.KD = kd;
+        return "NEW GAINS WORSE THAN THE OLD ONES: KS, KP, KD put back. Limits and speed scale kept.";
     }
 
     // ---------------------------------------------------------------- helpers
@@ -678,6 +737,7 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.STALL_DEADBAND = startDeadband;
         Turret.ROBOT_TURN_FF = startRobotFf;
         Turret.DRIVE_FF = startDriveFf;
+        Turret.MAX_DEG_PER_SEC = startMaxDps;
         Turret.MIN_ANGLE = startMinAngle;
         Turret.MAX_ANGLE = startMaxAngle;
         Turret.TICKS_PER_DEGREE = startTicksPerDegree;
@@ -754,11 +814,11 @@ public class TurretAutoTuner extends LinearOpMode {
 
     private String resultCore(boolean done) {
         return String.format(Locale.US,
-                "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f, MIN_ANGLE %.0f, MAX_ANGLE %.0f",
+                "%s: STALL_DEADBAND %.2f, KS %.3f, KP %.4f, KD %.4f, MAX_DEG_PER_SEC %.0f, ROBOT_TURN_FF %.2f, DRIVE_FF %.2f, MIN_ANGLE %.0f, MAX_ANGLE %.0f",
                 done ? "RESULT (set until the robot app restarts, send these to Claude)"
                      : "NOT APPLIED (numbers put back)",
                 done ? deadband : startDeadband, done ? ks : startKs, done ? kp : startKp,
-                done ? kd : startKd, done ? robotFf : startRobotFf, done ? driveFf : startDriveFf,
+                done ? kd : startKd, done ? maxDps : startMaxDps, done ? robotFf : startRobotFf, done ? driveFf : startDriveFf,
                 done ? limitMin : startMinAngle, done ? limitMax : startMaxAngle);
     }
 }

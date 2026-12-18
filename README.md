@@ -379,23 +379,25 @@ Tunes the turret by itself. Nothing to press after Start.
 
 1. Point the turret **straight** (out the right side). Press A in INIT to zero there.
 2. Charge the battery (above 12.5 V). Keep hands and wires clear of the turret.
-3. Press Start and wait about 6 to 8 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended.
+3. Press Start and wait about 10 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended (with made-up Pinpoint noise on the spin speed and the position, like the real robot).
 4. Hold **B** or press STOP to stop at any time. The turret stops at once and the old numbers are put back.
 
 It first checks the wiring, then runs six steps, then a final test:
 
 - **Wiring check (step 0):** runs each of the four servos alone. All must turn the turret left and make the angle go up. If not, it stops and says which servo, or whether to flip `ENCODER_SIGN` or `SERVO_DIRECTION`.
-- **Final test:** after tuning, 20 moves to random spots. It reports the worst end error, the worst overshoot and the settle time: PASSED or CHECK IT.
+- **Final test:** after tuning, 20 moves to random spots, run twice: with the new numbers and with the numbers the turret started with. It keeps the new `KS`, `KP` and `KD` only if they are not worse. It says PASSED or CHECK IT (end error over 3°).
+- **Edge warning:** each gain is tried on a list of values. If the best one is the first or last on the list, it says so, because the true best may be outside the list.
+- **Every try is repeated twice and averaged**, because one run is noisy.
 - **Encoder scale check (in the LIMITS step):** the two stops should be about 450° apart. If not, it tells you the right `TICKS_PER_DEGREE`.
 
 
 | Step | What it does | What it sets |
 | --- | --- | --- |
 | 1. FRICTION | Raises the power until the turret just moves, then lowers it until it stops, each way | `STALL_DEADBAND`, and where `KS` is tried |
-| 2. SPEED | Runs at half power each way | Nothing (a wiring check) |
+| 2. SPEED | Measures the speed at 0.15 and 0.25 power, both ways, and fits a line | `MAX_DEG_PER_SEC` (the real speed per unit of power; the feedforwards are scaled by it, so they should come out near 1.0) |
 | 3. LIMITS | Pushes slowly into each hard stop until the encoder stops, then sets the limits 25° back from where it stopped | `MIN_ANGLE`, `MAX_ANGLE` |
 | 4. GAINS | Moves 25° and 8° each way with different `KS`, `KD`, `KP`; scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
-| 5. SPIN FF | Pretends the robot spins left and right | `ROBOT_TURN_FF` |
+| 5. SPIN FF | Pretends the robot spins left and right, with noisy spin speed | `ROBOT_TURN_FF` |
 | 6. DRIVE FF | Pretends the robot drives sideways | `DRIVE_FF` |
 
 When it finishes, the numbers are set (until the robot app restarts) and shown on the screen. Copy them into `subsystems/Turret.java`, or send them to Claude. If it stops early, nothing is changed. It gives up after 4 turret faults, or if the turret gets within 8° of a limit (not during the LIMITS step, which is meant to reach the stops). The turret pushes into each stop at low power for a moment, so keep wires clear.
