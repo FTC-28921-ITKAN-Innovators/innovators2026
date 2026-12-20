@@ -15,7 +15,7 @@ import java.util.Random;
 import java.util.Locale;
 
 /**
- * Tunes the turret by itself. Press Start and wait about 10 minutes. Nothing else to press.
+ * Tunes the turret by itself. Press Start and wait about 13 minutes. Nothing else to press.
  *
  * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
  * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
@@ -27,7 +27,7 @@ import java.util.Locale;
  *   2. SPEED      runs at half power each way and reports the turret's speed (a wiring check).
  *   3. LIMITS     pushes slowly into each hard stop until the encoder stops moving, then sets
  *                 MIN_ANGLE and MAX_ANGLE 15 degrees back from where it stopped.
- *   4. GAINS      tries different KS, KD, KP: moves the turret 25 degrees and 8 degrees each way and
+ *   4. GAINS      tries different KS, KD, KP: moves the turret 80, 25 and 8 degrees each way and
  *                 scores each try on overshoot, settling time, shaking and the error left at the end.
  *   5. SPIN FF    pretends the robot spins left and right and tries ROBOT_TURN_FF values.
  *   6. DRIVE FF   pretends the robot drives sideways and tries DRIVE_FF values.
@@ -64,7 +64,7 @@ public class TurretAutoTuner extends LinearOpMode {
     private static final double OMEGA_NOISE_RAD = 0.08;     // pretend Pinpoint spin speed noise (about 4.6 deg/s)
     private static final double POS_NOISE_IN = 0.03;        // pretend Pinpoint position noise per loop
 
-    private static final double[] KD_VALUES = {0.00005, 0.0001, 0.0002, 0.0003, 0.0004, 0.0006};
+    private static final double[] KD_VALUES = {0.0001, 0.0002, 0.0003, 0.0004, 0.0006, 0.0009};
     private static final double[] KP_VALUES = {0.0005, 0.001, 0.0015, 0.002, 0.003, 0.004};
 
     private Turret turret;
@@ -100,7 +100,7 @@ public class TurretAutoTuner extends LinearOpMode {
 
         while (!isStarted() && !isStopRequested()) {
             if (gamepad1.aWasPressed()) turret.zero();
-            telemetry.addLine("TURRET AUTO TUNER: takes about 10 minutes.");
+            telemetry.addLine("TURRET AUTO TUNER: takes about 13 minutes.");
             telemetry.addLine("1. Turret STRAIGHT (out the right side). Press A to zero here again.");
             telemetry.addLine("2. Keep your hands and wires clear: the turret will move by itself.");
             telemetry.addLine("3. Battery should be charged (above 12.5 V).");
@@ -471,13 +471,15 @@ public class TurretAutoTuner extends LinearOpMode {
         return best;
     }
 
-    /** Four moves in a row with these numbers: 25 degrees each way, then 8 degrees each way. Lower is better. */
+    /**
+     * Seven moves in a row with these numbers: two big ones (80 degrees each way, where the turret
+     * is fast and overshoots most), then 25 and 8 degrees each way. Lower is better.
+     */
     private double evaluate(double tryKs, double tryKp, double tryKd) {
-        double lo = FRONT - 12.5;
-        double hi = FRONT + 12.5;
-        double[][] moves = {{lo, hi}, {hi, lo}, {lo, lo + 8.0}, {lo + 8.0, lo}};
+        double[][] moves = {{-40.0, 40.0}, {40.0, -40.0}, {-40.0, -12.5}, {-12.5, 12.5},
+                {12.5, -12.5}, {-12.5, -4.5}, {-4.5, -12.5}};
         useSafeNumbers();
-        goTo(lo, 6.0);
+        goTo(-40.0, 6.0);
         setGains(tryKs, tryKp, tryKd);
         double total = 0.0;
         for (int r = 0; r < REPEATS; r++) {

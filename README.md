@@ -379,7 +379,7 @@ Tunes the turret by itself. Nothing to press after Start.
 
 1. Point the turret **straight** (out the right side). Press A in INIT to zero there.
 2. Charge the battery (above 12.5 V). Keep hands and wires clear of the turret.
-3. Press Start and wait about 10 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended (with made-up Pinpoint noise on the spin speed and the position, like the real robot).
+3. Press Start and wait about 13 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended (with made-up Pinpoint noise on the spin speed and the position, like the real robot).
 4. Hold **B** or press STOP to stop at any time. The turret stops at once and the old numbers are put back.
 
 It first checks the wiring, then runs six steps, then a final test:
@@ -396,7 +396,7 @@ It first checks the wiring, then runs six steps, then a final test:
 | 1. FRICTION | Raises the power until the turret just moves, then lowers it until it stops, each way | `STALL_DEADBAND`, and where `KS` is tried |
 | 2. SPEED | Measures the speed at 0.15 and 0.25 power, both ways, and fits a line | `MAX_DEG_PER_SEC` (the real speed per unit of power; the feedforwards are scaled by it, so they should come out near 1.0) |
 | 3. LIMITS | Pushes slowly into each hard stop until the encoder stops, then sets the limits 25° back from where it stopped | `MIN_ANGLE`, `MAX_ANGLE` |
-| 4. GAINS | Moves 25° and 8° each way with different `KS`, `KD`, `KP`; scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
+| 4. GAINS | Moves 80°, 25° and 8° each way with different `KS`, `KD`, `KP` (the 80° moves are where it overshoots most); scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
 | 5. SPIN FF | Pretends the robot spins left and right, with noisy spin speed | `ROBOT_TURN_FF` |
 | 6. DRIVE FF | Pretends the robot drives sideways | `DRIVE_FF` |
 
