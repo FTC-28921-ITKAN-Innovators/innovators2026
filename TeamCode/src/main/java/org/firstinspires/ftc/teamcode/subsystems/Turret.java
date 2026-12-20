@@ -71,8 +71,8 @@ public class Turret {
     // -170 to +260. That is more than a full turn, so for directions behind the robot (about
     // 190 to 260) the turret can go either way and picks the nearer one; it only wraps when the
     // goal leaves that overlap. ----
-    public static double MIN_ANGLE = -56.0;
-    public static double MAX_ANGLE = 350.0;
+    public static double MIN_ANGLE = -60.0;
+    public static double MAX_ANGLE = 352.0;
     /**
      * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
      * this far past it, then swings round. Stops it swinging a full turn back and forth when the
@@ -86,21 +86,21 @@ public class Turret {
 
     // ---- Controller (TODO: tune) ----
     public static double KP = 0.0015;          // power per degree of error
-    public static double KD = 0.0004;         // power per (degree/second) of turret speed
+    public static double KD = 0.0003;         // power per (degree/second) of turret speed
     public static double KS = 0.054;          // power to overcome friction (ramped in near target)
     /**
      * Counter-rotate while the robot spins. 1.0 = exactly the robot's turn rate, assuming the
      * servos reach their free speed. Raise it a little (e.g. 1.15) if the turret trails while the
      * robot turns (servos are slower under load), lower it if it overshoots.
      */
-    public static double ROBOT_TURN_FF = 0.20;
+    public static double ROBOT_TURN_FF = 1.0;
     /**
      * Follow the goal while the robot DRIVES (not just turns). Driving past the HIVE swings the
      * direction to the goal: about 86 deg/s at 60 in/s sideways, 40 in away. Without this the
      * turret trails by up to 10 degrees and doesn't count as on target. 1.0 assumes the servos'
      * free speed: tune it like ROBOT_TURN_FF (usually both end up about the same).
      */
-    public static double DRIVE_FF = 0.40;
+    public static double DRIVE_FF = 1.1;
     /** The drive feedforward treats the goal as at least this far away (the swing grows fast up close). */
     public static double DRIVE_FF_MIN_DISTANCE_IN = 24.0;
     public static double MAX_POWER = 1.0;
@@ -112,7 +112,7 @@ public class Turret {
     // Stall: the power sent should have moved the turret STALL_EXPECTED_DEG by now, but the
     // encoder moved less than STALL_MIN_DEG (and at least STALL_TIME_SEC has passed).
     /** Powers up to this never count as a stall. The turret starts moving at about 0.06; this is higher so friction near the target does not set off a false alarm. */
-    public static double STALL_DEADBAND = 0.12;
+    public static double STALL_DEADBAND = 0.13;
     public static double STALL_EXPECTED_DEG = 20.0;
     public static double STALL_TIME_SEC = 0.5;
     public static double STALL_MIN_DEG = 1.0;
