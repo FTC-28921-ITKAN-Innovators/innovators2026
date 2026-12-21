@@ -6,8 +6,17 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.function.DoubleSupplier;
 
 /**
  * Turret: 4 SWYFT continuous-rotation servos (28T) drive the 56T turret gear.
@@ -19,8 +28,13 @@ import com.qualcomm.robotcore.util.Range;
  * Angles are in degrees, 0 = robot forward, positive = counterclockwise (left),
  * matching Pedro's heading convention. The turret's STRAIGHT position (where it starts in auto) points
  * STRAIGHT_DEG from the robot's front: out the right side. The encoder is zeroed there, and the
- * 430 degrees of travel (MIN_ANGLE to MAX_ANGLE: 80 clockwise, 350 counterclockwise, 10 inside the
- * real stops of 90 and 360) are measured from there.
+ * limits (MIN_ANGLE to MAX_ANGLE) are measured from there.
+ *
+ * How it aims: the servos are far from linear (the turret starts moving at about 0.06 power and
+ * is already near 250 deg/s at 0.15), so the turret asks for a SPEED, not a power. It works out
+ * how far it would still slide if it stopped pushing now, asks for a speed that brings that spot
+ * onto the target, adds the speed that keeps up with the robot turning and driving, and looks the
+ * servo power for that speed up in a table the Turret Auto Tuner measured.
  *
  * Safety: if the turret pushes hard without moving (dead encoder, hard stop) or ends up
  * well past its limits (encoder sign wrong), it FAULTS and stops. Press Y to clear.
@@ -37,7 +51,7 @@ public class Turret {
     /** Encoder ticks per turret degree: 8192 * 56/26 / 360 = about 49. */
     public static double TICKS_PER_DEGREE =
             ENCODER_TICKS_PER_REV * (TURRET_TEETH / ENCODER_GEAR_TEETH) / 360.0;
-    /** Turret top speed at full servo power: 161 RPM * 28/56 = about 483 deg/s. */
+    /** Turret top speed at full servo power: 161 RPM * 28/56 = about 483 deg/s. Only the stall check uses it. */
     public static double MAX_DEG_PER_SEC =
             SERVO_FREE_RPM * (SERVO_GEAR_TEETH / TURRET_TEETH) * 360.0 / 60.0;
 
@@ -84,23 +98,47 @@ public class Turret {
     public static double PIVOT_FORWARD_IN = 47.9 / 25.4;
     public static double PIVOT_LEFT_IN = 0.0;
 
-    // ---- Controller (TODO: tune) ----
-    public static double KP = 0.0015;          // power per degree of error
-    public static double KD = 0.0003;         // power per (degree/second) of turret speed
-    public static double KS = 0.054;          // power to overcome friction (ramped in near target)
+    // ---- Aiming. The Turret Auto Tuner measures these and saves them on the Control Hub
+    // (TUNING_FILE_NAME); a saved file wins over the numbers here (see loadTuning). ----
     /**
-     * Counter-rotate while the robot spins. 1.0 = exactly the robot's turn rate, assuming the
-     * servos reach their free speed. Raise it a little (e.g. 1.15) if the turret trails while the
-     * robot turns (servos are slower under load), lower it if it overshoots.
+     * Speed table: the turret's speed (deg/s) at each servo power, turning left and turning right.
+     * The aim asks for a speed and this table gives the power. These are estimates from the first
+     * tuner runs (0.06 to start moving, about 250 deg/s at 0.15 and 295 at 0.25) until the Auto
+     * Tuner measures the real table.
+     */
+    public static double[] SPEED_POWERS = {0.06, 0.07, 0.09, 0.12, 0.15, 0.25, 0.50, 1.00};
+    public static double[] SPEED_LEFT   = {3.0, 30.0, 100.0, 190.0, 250.0, 295.0, 420.0, 483.0};
+    public static double[] SPEED_RIGHT  = {3.0, 30.0, 100.0, 190.0, 250.0, 295.0, 420.0, 483.0};
+    /** Power that gets the turret moving from standing still, each way (measured 0.065 left, 0.055 right). */
+    public static double START_POWER_LEFT = 0.065;
+    public static double START_POWER_RIGHT = 0.055;
+    /**
+     * How far the turret slides after it stops pushing, measured by the Auto Tuner:
+     * speed * STOP_LAG_SEC + speed^2 / (2 * STOP_DECEL). The aim slows down early by this much,
+     * which is what stops it overshooting.
+     */
+    public static double STOP_LAG_SEC = 0.06;
+    public static double STOP_DECEL = 3000.0;    // deg/s^2
+    /** Speed asked for per degree still to go after the slide, deg/s per degree. Higher = snappier. */
+    public static double AIM_GAIN = 8.0;
+    /** Top speed asked for when swinging to a new aim, deg/s (on top of keeping up with the robot). */
+    public static double AIM_MAX_SPEED = 240.0;
+    /** Extra power per deg/s that the turret is slower than asked for (covers small table errors). 0 = off. */
+    public static double SPEED_FIX = 0.0;
+    /** Closer than this, with the aim and the turret both still: servos off, so it sits still instead of buzzing. */
+    public static double HOLD_DEG = 1.0;
+    /** Below this speed (deg/s) the turret counts as standing still and gets START_POWER to break free. */
+    public static double STANDING_DEG_PER_SEC = 4.0;
+    /**
+     * Keep up while the robot spins. 1.0 = exactly the robot's turn rate (the speed table turns it
+     * into the right power). Raise it a little if the turret trails while the robot turns.
      */
     public static double ROBOT_TURN_FF = 1.0;
     /**
-     * Follow the goal while the robot DRIVES (not just turns). Driving past the HIVE swings the
-     * direction to the goal: about 86 deg/s at 60 in/s sideways, 40 in away. Without this the
-     * turret trails by up to 10 degrees and doesn't count as on target. 1.0 assumes the servos'
-     * free speed: tune it like ROBOT_TURN_FF (usually both end up about the same).
+     * Keep up while the robot DRIVES (not just turns): driving past the HIVE swings the direction to
+     * the goal, about 86 deg/s at 60 in/s sideways, 40 in away. 1.0 = exactly that swing.
      */
-    public static double DRIVE_FF = 1.1;
+    public static double DRIVE_FF = 1.0;
     /** The drive feedforward treats the goal as at least this far away (the swing grows fast up close). */
     public static double DRIVE_FF_MIN_DISTANCE_IN = 24.0;
     public static double MAX_POWER = 1.0;
@@ -120,8 +158,8 @@ public class Turret {
 
     private final CRServo[] servos = new CRServo[4];
     private final DcMotorEx encoder;
-    private final ElapsedTime loopTimer = new ElapsedTime();
-    private final ElapsedTime stallTimer = new ElapsedTime();
+    private double lastLoopSec;
+    private double stallStartSec;
 
     private double targetAngle = STRAIGHT_DEG;
     private double trim = 0.0;
@@ -138,7 +176,15 @@ public class Turret {
      */
     private static int zeroCount = 0;
 
+    /**
+     * Seconds from a steady clock. Only a laptop test replaces it, to run faster than real time.
+     */
+    public static DoubleSupplier CLOCK = () -> System.nanoTime() * 1e-9;
+
+    public static double now() { return CLOCK.getAsDouble(); }
+
     public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
+        loadTuning();
         for (int i = 0; i < servos.length; i++) {
             servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // turret1, turret2: Control Hub servo ports 4, 2. turret3, turret4: Expansion Hub 2, 4
             servos[i].setDirection(SERVO_DIRECTION);   // same for all four
@@ -146,7 +192,7 @@ public class Turret {
         // The encoder is plugged into a drive motor's encoder port: read its count, never touch the motor.
         encoder = hardwareMap.get(DcMotorEx.class, ENCODER_NAME);
         if (zeroEncoder) zero();
-        loopTimer.reset();
+        lastLoopSec = now();
     }
 
     /** Call only with the turret straight (out the right side, STRAIGHT_DEG). Also clears a fault. */
@@ -204,6 +250,9 @@ public class Turret {
 
     public double targetAngle() { return targetAngle; }
 
+    /** The angle the last update() read, at the same moment as its target (for tests). */
+    public double angleAtLastUpdate() { return lastAngle; }
+
     /** Null when healthy, otherwise why the turret stopped itself. */
     public String fault() { return fault; }
 
@@ -246,12 +295,13 @@ public class Turret {
         if (!started) {
             // INIT may have lasted a long time: start the timers and history fresh
             started = true;
-            loopTimer.reset();
+            lastLoopSec = now();
             lastAngle = current;
             resetStall(current);
         }
-        double dt = Math.max(loopTimer.seconds(), 1e-3);
-        loopTimer.reset();
+        double t = now();
+        double dt = Math.max(t - lastLoopSec, 1e-3);
+        lastLoopSec = t;
         double velocity = (current - lastAngle) / dt;
         lastAngle = current;
 
@@ -272,7 +322,8 @@ public class Turret {
         double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim;
         targetAngle = chooseAimAngle(desired, current);
 
-        double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable);
+        double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable,
+                Math.min(dt, 0.05));
 
         // Never push further past a limit
         if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) {
@@ -287,31 +338,209 @@ public class Turret {
     /**
      * The turret's control law, with no hardware (so it can be tested on a laptop). Servo power,
      * before the limit check and clipping:
-     *   P on the error; KS to get past friction (faded in near the target); while the goal is
-     *   reachable, feedforward for the robot turning and for the robot driving; and D on the
-     *   gap between the turret's speed and the speed the feedforward expects. D on that gap (not
-     *   on the raw speed) means D doesn't fight the feedforward, so the turret doesn't trail.
-     *   The expected speed comes from the robot's motion, not the target angle, so there is
-     *   still no kick when the target jumps.
+     *   1. follow = the turret speed that keeps the aim while the robot turns and drives.
+     *   2. closing = how much faster than that the turret is moving now.
+     *   3. Where the error would end up if the turret stopped catching up now: it slides
+     *      stopDistance(closing) further, plus one loop more because the next power only comes a
+     *      loop later. Asking for speed on THAT error is what stops the overshoot.
+     *   4. Ask for follow + AIM_GAIN * that error (at most AIM_MAX_SPEED), then turn the speed into
+     *      a power with the speed table. Standing still, it gets at least START_POWER to break free.
      * @param error            target angle minus turret angle, degrees
      * @param turretDegPerSec  turret speed, degrees per second
      * @param robotOmega       robot turn rate, rad/s (counterclockwise positive)
      * @param aimRateDegPerSec how fast the aim direction turns on the field because the robot
      *                         drives, deg/s
+     * @param loopSec          how long one loop takes, seconds
      */
     public static double controlPower(double error, double turretDegPerSec, double robotOmega,
-                                      double aimRateDegPerSec, boolean reachable) {
-        // The turret speed that keeps the aim: the aim's own turn minus the robot's turn
-        double expected = reachable ? aimRateDegPerSec - Math.toDegrees(robotOmega) : 0.0;
-        double power = KP * error - KD * (turretDegPerSec - expected)
-                + Math.copySign(KS * Math.min(1.0, Math.abs(error) / ON_TARGET_DEG), error);
-        if (reachable) {
-            // Robot spinning left means the turret must spin right to keep its aim
-            power += ROBOT_TURN_FF * (-Math.toDegrees(robotOmega) / MAX_DEG_PER_SEC);
-            // Driving swings the direction to the goal: turn with it
-            power += DRIVE_FF * (aimRateDegPerSec / MAX_DEG_PER_SEC);
+                                      double aimRateDegPerSec, boolean reachable, double loopSec) {
+        double follow = reachable ? DRIVE_FF * aimRateDegPerSec - ROBOT_TURN_FF * Math.toDegrees(robotOmega) : 0.0;
+        double closing = turretDegPerSec - follow;
+        if (Math.abs(error) < HOLD_DEG && Math.abs(follow) < STANDING_DEG_PER_SEC
+                && Math.abs(turretDegPerSec) < 30.0) {
+            return 0.0;   // close enough and nothing to keep up with: sit still
         }
-        return power;
+        double slide = stopDistance(Math.abs(closing)) + Math.abs(closing) * loopSec;
+        double afterSlide = error - Math.copySign(slide, closing);
+        double catchUp = Range.clip(AIM_GAIN * afterSlide, -AIM_MAX_SPEED, AIM_MAX_SPEED);
+        double want = follow + catchUp;
+        boolean standing = Math.abs(turretDegPerSec) < STANDING_DEG_PER_SEC;
+        return powerForSpeed(want, standing) + SPEED_FIX * (want - turretDegPerSec);
+    }
+
+    /** How far the turret slides after it stops pushing at this speed (deg/s), degrees. */
+    public static double stopDistance(double degPerSec) {
+        double v = Math.abs(degPerSec);
+        return v * STOP_LAG_SEC + v * v / (2.0 * Math.max(STOP_DECEL, 1.0));
+    }
+
+    /**
+     * The servo power for a turret speed (deg/s, positive = left), from the speed table. Slower than
+     * the table's first speed: a share of the first power, or START_POWER if the turret is standing
+     * still (it needs that much to break free). No hardware: checked on a laptop.
+     */
+    public static double powerForSpeed(double degPerSec, boolean standing) {
+        if (degPerSec == 0.0) return 0.0;
+        double[] speeds = degPerSec > 0 ? SPEED_LEFT : SPEED_RIGHT;
+        double start = degPerSec > 0 ? START_POWER_LEFT : START_POWER_RIGHT;
+        double s = Math.abs(degPerSec);
+        int n = Math.min(SPEED_POWERS.length, speeds.length);
+        double p;
+        if (n == 0) {
+            p = start;
+        } else if (s <= speeds[0]) {
+            p = speeds[0] > 0.0 ? SPEED_POWERS[0] * s / speeds[0] : SPEED_POWERS[0];
+        } else {
+            p = SPEED_POWERS[n - 1];
+            for (int i = 0; i < n - 1; i++) {
+                if (s <= speeds[i + 1]) {
+                    double span = speeds[i + 1] - speeds[i];
+                    p = span > 1e-9 ? SPEED_POWERS[i] + (SPEED_POWERS[i + 1] - SPEED_POWERS[i]) * (s - speeds[i]) / span
+                                    : SPEED_POWERS[i];
+                    break;
+                }
+            }
+        }
+        if (standing) p = Math.max(p, start);
+        return Math.copySign(Math.min(p, 1.0), degPerSec);
+    }
+
+    // ---- Saved tuning (written by the Turret Auto Tuner) ----
+
+    public static final String TUNING_FILE_NAME = "turret_tuning.txt";
+    /** Laptop tests only: where the file is. Null = the Control Hub's FIRST folder. */
+    public static File tuningFileOverride = null;
+    private static boolean tuningLoaded = false;
+    private static String tuningNote = "numbers in Turret.java (no saved tuning)";
+
+    /** Which numbers the turret is using, for telemetry. */
+    public static String tuningNote() { return tuningNote; }
+
+    public static File tuningFile() {
+        if (tuningFileOverride != null) return tuningFileOverride;
+        try {
+            return new File(org.firstinspires.ftc.robotcore.internal.system.AppUtil.FIRST_FOLDER, TUNING_FILE_NAME);
+        } catch (Throwable t) {
+            return new File("/sdcard/FIRST", TUNING_FILE_NAME);
+        }
+    }
+
+    /** The aiming numbers as text, one "NAME value" per line (the saved file's format). */
+    public static String tuningText() {
+        return "SPEED_POWERS " + list(SPEED_POWERS) + "\n"
+                + "SPEED_LEFT " + list(SPEED_LEFT) + "\n"
+                + "SPEED_RIGHT " + list(SPEED_RIGHT) + "\n"
+                + String.format(Locale.US,
+                "START_POWER_LEFT %.3f%nSTART_POWER_RIGHT %.3f%nSTOP_LAG_SEC %.3f%nSTOP_DECEL %.0f%n"
+                        + "AIM_GAIN %.1f%nAIM_MAX_SPEED %.0f%nSPEED_FIX %.5f%nHOLD_DEG %.2f%nROBOT_TURN_FF %.2f%nDRIVE_FF %.2f%nSTALL_DEADBAND %.2f%n",
+                START_POWER_LEFT, START_POWER_RIGHT, STOP_LAG_SEC, STOP_DECEL, AIM_GAIN, AIM_MAX_SPEED,
+                SPEED_FIX, HOLD_DEG, ROBOT_TURN_FF, DRIVE_FF, STALL_DEADBAND);
+    }
+
+    private static String list(double[] values) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) b.append(',');
+            b.append(String.format(Locale.US, values[i] < 1.0 ? "%.3f" : "%.0f", values[i]));
+        }
+        return b.toString();
+    }
+
+    /** Saves the aiming numbers on the Control Hub. Returns null if it worked, else why not. */
+    public static String saveTuning(String when) {
+        try {
+            File f = tuningFile();
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return "cannot make " + dir;
+            // plain java.io: the Control Hub's Android is too old for java.nio.file
+            try (OutputStream out = new FileOutputStream(f)) {
+                out.write(("# Turret Auto Tuner, " + when + "\n" + tuningText()).getBytes(StandardCharsets.UTF_8));
+            }
+            tuningNote = "Auto Tuner numbers, " + when;
+            return null;
+        } catch (Throwable t) {
+            return t.toString();
+        }
+    }
+
+    /** Deletes the saved file (back to the numbers in Turret.java at the next robot app restart). */
+    public static boolean deleteTuning() {
+        File f = tuningFile();
+        return !f.exists() || f.delete();
+    }
+
+    /**
+     * Reads the saved file once (the first time a Turret is made). A file with anything odd in it is
+     * ignored as a whole, so a bad file can never half-change the numbers.
+     */
+    public static synchronized void loadTuning() {
+        if (tuningLoaded) return;
+        tuningLoaded = true;
+        File f = tuningFile();
+        try {
+            if (!f.exists()) return;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = new FileInputStream(f)) {
+                byte[] buffer = new byte[1024];
+                for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+            }
+            String text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            tuningNote = applyTuning(text);
+        } catch (Throwable t) {
+            tuningNote = "saved tuning NOT used (" + t.getMessage() + "): numbers in Turret.java";
+        }
+    }
+
+    /** Checks then applies the saved text. Returns the telemetry note. No hardware: checked on a laptop. */
+    public static String applyTuning(String text) {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        String when = "";
+        for (String line : text.split("\n")) {
+            line = line.trim();
+            if (line.startsWith("#")) { when = line.replaceFirst("#\\s*Turret Auto Tuner,?\\s*", ""); continue; }
+            String[] kv = line.split("\\s+", 2);
+            if (kv.length == 2) m.put(kv[0], kv[1].trim());
+        }
+        double[] powers = array(m.get("SPEED_POWERS"));
+        double[] left = array(m.get("SPEED_LEFT"));
+        double[] right = array(m.get("SPEED_RIGHT"));
+        if (powers == null || left == null || right == null || powers.length < 2
+                || left.length != powers.length || right.length != powers.length) {
+            throw new IllegalArgumentException("speed table missing or wrong length");
+        }
+        for (int i = 0; i < powers.length; i++) {
+            if (!(powers[i] > 0.0 && powers[i] <= 1.0) || (i > 0 && powers[i] <= powers[i - 1])
+                    || !(left[i] >= 0.0 && left[i] < 3000.0) || !(right[i] >= 0.0 && right[i] < 3000.0)) {
+                throw new IllegalArgumentException("speed table has a bad number");
+            }
+        }
+        double startL = number(m, "START_POWER_LEFT", 0.0, 0.5), startR = number(m, "START_POWER_RIGHT", 0.0, 0.5);
+        double lag = number(m, "STOP_LAG_SEC", 0.0, 1.0), decel = number(m, "STOP_DECEL", 1.0, 1e7);
+        double gain = number(m, "AIM_GAIN", 0.5, 50.0), maxSpeed = number(m, "AIM_MAX_SPEED", 20.0, 2000.0);
+        double fix = number(m, "SPEED_FIX", 0.0, 0.01), turnFf = number(m, "ROBOT_TURN_FF", 0.0, 3.0);
+        double driveFf = number(m, "DRIVE_FF", 0.0, 3.0), deadband = number(m, "STALL_DEADBAND", 0.0, 0.5);
+        double hold = number(m, "HOLD_DEG", 0.0, 5.0);
+        SPEED_POWERS = powers; SPEED_LEFT = left; SPEED_RIGHT = right;
+        START_POWER_LEFT = startL; START_POWER_RIGHT = startR;
+        STOP_LAG_SEC = lag; STOP_DECEL = decel; AIM_GAIN = gain; AIM_MAX_SPEED = maxSpeed;
+        SPEED_FIX = fix; HOLD_DEG = hold; ROBOT_TURN_FF = turnFf; DRIVE_FF = driveFf; STALL_DEADBAND = deadband;
+        return "Auto Tuner numbers" + (when.isEmpty() ? "" : ", " + when);
+    }
+
+    private static double[] array(String text) {
+        if (text == null) return null;
+        String[] parts = text.split(",");
+        double[] out = new double[parts.length];
+        for (int i = 0; i < parts.length; i++) out[i] = Double.parseDouble(parts[i].trim());
+        return out;
+    }
+
+    private static double number(java.util.Map<String, String> m, String name, double lo, double hi) {
+        String text = m.get(name);
+        if (text == null) throw new IllegalArgumentException(name + " missing");
+        double v = Double.parseDouble(text);
+        if (!(v >= lo && v <= hi)) throw new IllegalArgumentException(name + " out of range");
+        return v;
     }
 
     /**
@@ -389,11 +618,11 @@ public class Turret {
             return;
         }
         stallExpectedDeg += drive * MAX_DEG_PER_SEC * dt;
-        if (stallExpectedDeg > STALL_EXPECTED_DEG && stallTimer.seconds() > STALL_TIME_SEC) {
+        if (stallExpectedDeg > STALL_EXPECTED_DEG && now() - stallStartSec > STALL_TIME_SEC) {
             fault = String.format(java.util.Locale.US,
                     "stalled: encoder unplugged or turret jammed (press Y to retry). Angle %.0f, target %.0f, "
                             + "power %.2f, moved %.1f deg in %.1f s, goal %s",
-                    current, targetAngle, power, Math.abs(current - stallStartAngle), stallTimer.seconds(),
+                    current, targetAngle, power, Math.abs(current - stallStartAngle), now() - stallStartSec,
                     reachable ? "reachable" : "needs a wrap");
         }
     }
@@ -401,7 +630,7 @@ public class Turret {
     private void resetStall(double current) {
         stallStartAngle = current;
         stallExpectedDeg = 0.0;
-        stallTimer.reset();
+        stallStartSec = now();
     }
 
     public void stop() { setPower(0.0); }
@@ -410,7 +639,8 @@ public class Turret {
     public void testPower(double power) {
         double now = angle();
         if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
-        loopTimer.reset();   // so the next update() doesn't see one very long loop
+        lastLoopSec = now();   // so the next update() doesn't see one very long loop
+        lastAngle = now;       // ... or a jump in angle (its speed would be wrong for one loop)
         setPower(Range.clip(power, -1.0, 1.0));
     }
 
@@ -421,7 +651,8 @@ public class Turret {
     public void testServo(int index, double power) {
         double now = angle();
         if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
-        loopTimer.reset();
+        lastLoopSec = now();
+        lastAngle = now;
         for (int i = 0; i < servos.length; i++) {
             servos[i].setPower(i == index ? Range.clip(power, -1.0, 1.0) : 0.0);
         }

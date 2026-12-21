@@ -6,8 +6,7 @@ import com.pedropathing.math.Pose;
  * For the no-turret TeleOps: the shooter is fixed to the robot, so the whole robot turns to
  * aim. Works out the turn power that points the shooter along the shot calculator's aim.
  *
- * Same idea as the turret's control (see Turret.controlPower): P on the heading error, KS to
- * get the drive turning, a feedforward for how fast the aim direction swings while the robot
+ * P on the heading error, KS to get the drive turning, a feedforward for how fast the aim direction swings while the robot
  * drives, and D on the gap between the robot's turn rate and that expected rate.
  * No hardware here, so it can be tested on a laptop. Gains are untuned placeholders.
  */

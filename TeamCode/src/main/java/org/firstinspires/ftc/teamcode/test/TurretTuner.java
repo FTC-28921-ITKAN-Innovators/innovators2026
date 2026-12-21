@@ -22,15 +22,17 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  *   Y                   clear a turret fault
  *
  *   POWER   hold left bumper = turn left at TEST_POWER, right bumper = turn right.
- *           Finds STALL_DEADBAND and KS.
+ *           Finds START_POWER_LEFT / RIGHT (the power that just gets it moving).
  *   SERVOS  check each servo and encoder. D-pad left / right picks the servo (turret1 to 4), D-pad
  *           up / down changes TEST_POWER. Hold LB = that servo left, RB = right. Hold X = all four
  *           left, B = all four right. Shows every servo's power and the encoder counts.
- *   AIM     the robot doesn't drive. X / B move the target 30 degrees left / right. Tunes KP, KD, KS.
+ *   AIM     the robot doesn't drive. X / B move the target 30 degrees left / right. Tunes AIM_GAIN
+ *           (higher = snappier), STOP_LAG_SEC (raise it if it overshoots) and SPEED_FIX.
  *   TRACK   drive with the sticks; the turret keeps pointing at a spot 48 in away.
  *           X picks a new spot (where the turret points now). Tunes ROBOT_TURN_FF and DRIVE_FF.
  *
  * Changed numbers stay until the robot app restarts. Copy them into subsystems/Turret.java.
+ * The Turret Auto Tuner sets all of these by itself and saves them; this is for checking by hand.
  */
 @TeleOp(name = "Turret Tuner", group = "Test")
 public class TurretTuner extends OpMode {
@@ -38,8 +40,8 @@ public class TurretTuner extends OpMode {
     private enum Mode { POWER, SERVOS, AIM, TRACK }
 
     private static final String[] NAMES = {
-            "TEST_POWER", "STALL_DEADBAND", "KS", "KP", "KD", "ROBOT_TURN_FF", "DRIVE_FF"};
-    private static final double[] STEPS = {0.01, 0.01, 0.005, 0.002, 0.0001, 0.05, 0.05};
+            "TEST_POWER", "AIM_GAIN", "AIM_MAX_SPEED", "STOP_LAG_SEC", "SPEED_FIX", "HOLD_DEG", "ROBOT_TURN_FF", "DRIVE_FF"};
+    private static final double[] STEPS = {0.01, 1.0, 20.0, 0.01, 0.0001, 0.1, 0.05, 0.05};
     private static final double SPOT_DISTANCE_IN = 48.0;
     private static final double AIM_STEP_DEG = 30.0;
     private static final double TURN_SCALE = 0.75;
@@ -79,6 +81,7 @@ public class TurretTuner extends OpMode {
         telemetry.addLine("Turret must be STRAIGHT (out the right side). Zeroed at INIT.");
         telemetry.addLine("Press A to zero again here (turret straight).");
         telemetry.addData("Turret encoder", turret.encoderLine());
+        telemetry.addData("Turret numbers", Turret.tuningNote());
         telemetry.addLine("Turn it left by hand: the angle must go UP.");
         telemetry.update();
     }
@@ -185,11 +188,12 @@ public class TurretTuner extends OpMode {
     private double value(int which) {
         switch (which) {
             case 0: return testPower;
-            case 1: return Turret.STALL_DEADBAND;
-            case 2: return Turret.KS;
-            case 3: return Turret.KP;
-            case 4: return Turret.KD;
-            case 5: return Turret.ROBOT_TURN_FF;
+            case 1: return Turret.AIM_GAIN;
+            case 2: return Turret.AIM_MAX_SPEED;
+            case 3: return Turret.STOP_LAG_SEC;
+            case 4: return Turret.SPEED_FIX;
+            case 5: return Turret.HOLD_DEG;
+            case 6: return Turret.ROBOT_TURN_FF;
             default: return Turret.DRIVE_FF;
         }
     }
@@ -198,11 +202,12 @@ public class TurretTuner extends OpMode {
         double v = Math.max(0.0, Math.round((value(selected) + step) * 10000.0) / 10000.0);
         switch (selected) {
             case 0: testPower = Math.min(v, 0.5); break;   // gentle: this is for finding small powers
-            case 1: Turret.STALL_DEADBAND = v; break;
-            case 2: Turret.KS = v; break;
-            case 3: Turret.KP = v; break;
-            case 4: Turret.KD = v; break;
-            case 5: Turret.ROBOT_TURN_FF = v; break;
+            case 1: Turret.AIM_GAIN = v; break;
+            case 2: Turret.AIM_MAX_SPEED = v; break;
+            case 3: Turret.STOP_LAG_SEC = v; break;
+            case 4: Turret.SPEED_FIX = v; break;
+            case 5: Turret.HOLD_DEG = v; break;
+            case 6: Turret.ROBOT_TURN_FF = v; break;
             default: Turret.DRIVE_FF = v; break;
         }
     }

@@ -15,7 +15,7 @@ In order. Each step links to the details.
 1. **Check directions and wiring** before anything moves on its own: drive motors, intake, turret servo direction and encoder sign, flywheel spin direction. See [Wiring and directions](#tuning-checklist).
 2. **Check the odometry pods** (push the robot 48 in, spin it 360°), then run the Pedro tuners. The turret's aim and shoot on the move both depend on the robot knowing where it is.
 3. **Check the field positions** in `FieldConstants.java` on the real field: the HIVE centres and which end of each HIVE starts raised. See [the field section of the checklist](#tuning-checklist).
-4. **Tune the turret** (`KS`, `KP`, `KD`, then `ROBOT_TURN_FF` and `DRIVE_FF`). See [How the turret works](#how-the-turret-works).
+4. **Tune the turret:** run the [Turret Auto Tuner](#turret-auto-tuner) (about 10 minutes). It saves its numbers on the Control Hub, so there is nothing to copy. See [How the turret works](#how-the-turret-works).
 5. **Tune the flywheel speed control and decide on idling.** Run the [Flywheel Idle Test](#flywheel-idle-test) twice (full battery, then a used one). With 4 steel flywheels, a spin-up from a stop takes about 1.3 s, so idling or coasting between volleys probably matters. The TeleOps don't idle yet: once the test says what to do, that has to be added to `BaseTeleOp.java`.
 6. **Confirm the shooter geometry and calibrate the shot table.** Measure the flywheel centre height and weigh a ball. Then do the web app's two calibrations: the launch angle from slow-motion video (66° is assumed), then one parked shot to set the wheel rpm per m/s of ball speed. Paste the new tables. See [How shots are worked out](#how-shots-are-worked-out).
 7. **Tune shoot on the move:** `LATENCY_SEC`, the robot's real top speed and acceleration (`ShotCalculator.java` and the web app).
@@ -141,21 +141,22 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 - **Telemetry** shows `Aim` (how far off the robot is, `ON TARGET`, auto-aim on or off) and `Turn rate`.
 - **Tuning** (`subsystems/HeadingAim.java`):
   - First measure `MAX_TURN_DEG_PER_SEC`: spin in place with the right stick fully over and read `Turn rate`. The code guesses 300°/s.
-  - Then `KP` and `KD` the same way as the turret's: aim from standing still, raise `KP` if the turn is slow, raise `KD` if it swings past.
+  - Then `KP` and `KD`: aim from standing still, raise `KP` if the turn is slow, raise `KD` if it swings past.
   - `SHOOTER_FACING_DEG` is −90 (out the right side), the same as the turret's straight position (`Turret.STRAIGHT_DEG`). Change both if the turret's straight position points another way.
 - **What a laptop simulation showed** (starting gains, drive turn rate 220–400°/s with 0.12–0.2 s of lag): a 180° turn settles in about 1 s with under 4° of overshoot. Driving past the HIVE 50 in away at 40 in/s, it stays aimed 86–97% of the time. At 60 in/s that close it is only 72%: a whole robot turns slower than a turret, so slow down to shoot on the move.
 
 ### How the turret works
 
 - It **always tracks your alliance's HIVE** from anywhere on the field, using the odometry position. It aims at the mouth of the CELL on the robot's half of the field (see [Which CELL TeleOp aims at](#which-cell-teleop-aims-at)).
-- **How it aims** (`subsystems/Turret.java`): the 4 CR servos get a power worked out every loop from the turret's encoder (about 49 ticks per turret degree). The power is:
-  - **P** (`KP`): more power the further off target it is;
-  - **D** (`KD`): less power the faster the turret turns compared with the speed the feedforwards expect, so it doesn't overshoot. It acts on that gap, not on the raw speed, so it never fights the feedforwards (that would leave the turret trailing by about 2° on fast passes);
-  - **KS** (`KS`): a little extra power to get past servo friction, faded in near the target so it doesn't buzz;
-  - **robot-turn feedforward** (`ROBOT_TURN_FF`): when the robot spins, the turret counter-spins at the same rate straight away, without waiting to fall behind;
-  - **drive feedforward** (`DRIVE_FF`): when the robot drives past the HIVE, the direction to the goal swings (about 86°/s at 60 in/s sideways, 40 in away). The turret turns with it straight away. `ShotCalculator` works out this rate from the measured robot speed, and it includes the shoot-on-the-move lead changing as the robot goes past (the lead itself changes as the robot goes past).
-- There is no I part on purpose: KS handles friction, and an I part would build up during the wrap-arounds.
-- **Why the drive feedforward matters:** in a desktop simulation, driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
+- **How it aims** (`subsystems/Turret.java`): the turret reads its encoder every loop (about 49 ticks per turret degree). The servos are far from even: the turret only starts moving at about 0.06 power and already turns about 250°/s at 0.15. So the turret does not ask for a power, it asks for a **speed**:
+  - **Slide** (`STOP_LAG_SEC`, `STOP_DECEL`): how far it would still slide if it stopped pushing now. The faster it turns, the further.
+  - **Catch-up speed** (`AIM_GAIN`, up to `AIM_MAX_SPEED`): a speed that brings the spot where it would stop onto the target. `AIM_GAIN` 9 means: 10° off asks for 90°/s.
+  - **Keep-up speed:** when the robot spins, the turret counter-spins at the same rate (`ROBOT_TURN_FF`). When the robot drives past the HIVE, the direction to the goal swings (about 86°/s at 60 in/s sideways, 40 in away) and the turret turns with it (`DRIVE_FF`). `ShotCalculator` works out that swing from the measured robot speed, shoot-on-the-move lead included. Both are 1.0 when the turret keeps up exactly.
+  - **Speed table** (`SPEED_POWERS`, `SPEED_LEFT`, `SPEED_RIGHT`): turns the wanted speed into a servo power. The Auto Tuner measures it, each way.
+  - **Start** (`START_POWER_LEFT`, `START_POWER_RIGHT`): when the turret is standing still it gets at least the power that just gets it moving, so it never sticks a few degrees short.
+  - **Hold** (`HOLD_DEG`): within this of the target, standing still and with the robot not turning, the power is 0, so it doesn't buzz.
+- **Saved numbers:** the Auto Tuner saves all of these in `/sdcard/FIRST/turret_tuning.txt` on the Control Hub. Every OpMode loads that file when it starts, so it overrides the numbers in `Turret.java`. Pressing Y in the Auto Tuner's INIT deletes it.
+- **Why the drive feedforward matters:** in a desktop simulation (with the older power-based control), driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
 - It turns 450° in all, measured from straight (out the right side, where it starts in auto): **90° clockwise and 360° counterclockwise**. The Auto Tuner found the stops at 85° and 377°, so the code stops it 25° inside each end (`MIN_ANGLE` −60, `MAX_ANGLE` 352). From the robot's front that's −150° to +262°: more than a full turn, so for directions behind the robot (about 190° to 260°) it can go either way and picks the nearer one. When the goal leaves that overlap by 10° (`WRAP_HYSTERESIS_DEG`), the turret wraps back around the other way (a full turn takes at least 0.75 s); until then it waits at the limit and doesn't shoot, so it can't swing back and forth when the goal is right behind the robot. With the old 360° range it happened twice in both autos (into the LOADING ZONE, and on the way to park), never while shooting; with 450° there may be fewer wraps. Not run on the robot yet.
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
   - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
@@ -358,7 +359,7 @@ Before Start, turn the turret left by hand: the angle must go **up**. If it goes
 
 | Button (gamepad 1) | What it does |
 | --- | --- |
-| A | Next mode: POWER, AIM, TRACK |
+| A | Next mode: POWER, SERVOS, AIM, TRACK |
 | D-pad left / right | Pick a number |
 | D-pad up / down | Change it |
 | Y | Clear a turret fault |
@@ -367,42 +368,41 @@ Before Start, turn the turret left by hand: the angle must go **up**. If it goes
 | Sticks (TRACK) | Drive; the turret keeps pointing at one spot 48 in away |
 | X (TRACK) | Pick a new spot, where the turret points now |
 
-1. **POWER** (nothing moves by itself): raise `TEST_POWER` until holding a bumper just moves the turret. Set `STALL_DEADBAND` to that number and `KS` a little under it. Left bumper must turn it **left**.
-2. **AIM** (robot doesn't drive): press X and B. Raise `KP` if it's slow. Raise `KD` if it swings past.
-3. **TRACK:** spin the robot in place and tune `ROBOT_TURN_FF`. Then drive sideways past the spot and tune `DRIVE_FF`. Raise if the turret lags, lower if it gets ahead. Spinning a lot makes the turret wrap round at the back; that's normal.
+1. **POWER** (nothing moves by itself): raise `TEST_POWER` until holding a bumper just moves the turret: that is `START_POWER_LEFT` / `RIGHT`. Left bumper must turn it **left**.
+2. **SERVOS:** run each servo alone (bumpers) and check the encoder counts.
+3. **AIM** (robot doesn't drive): press X and B. Raise `AIM_GAIN` if it's slow. Raise `STOP_LAG_SEC` if it swings past. `HOLD_DEG` is how close counts as there.
+4. **TRACK:** spin the robot in place and tune `ROBOT_TURN_FF`. Then drive sideways past the spot and tune `DRIVE_FF`. Raise if the turret lags, lower if it gets ahead. Spinning a lot makes the turret wrap round at the back; that's normal.
 
-Copy your numbers into `subsystems/Turret.java`. They're lost when the robot is powered off or new code is installed.
+Copy your numbers into `subsystems/Turret.java`. They're lost when the robot app restarts. The Auto Tuner sets all of them by itself and saves them; use this one to check by hand.
 
 ### Turret Auto Tuner
 
-Tunes the turret by itself. Nothing to press after Start.
+Tunes the turret by itself and **saves** the numbers on the Control Hub (`/sdcard/FIRST/turret_tuning.txt`). Every OpMode loads them when it starts, also after a restart or new code. Nothing to copy.
 
 1. Point the turret **straight** (out the right side). Press A in INIT to zero there.
 2. Charge the battery (above 12.5 V). Keep hands and wires clear of the turret.
-3. Press Start and wait about 13 minutes. The robot does not drive; only the turret moves, and the robot's spinning and driving are pretended (with made-up Pinpoint noise on the spin speed and the position, like the real robot).
-4. Hold **B** or press STOP to stop at any time. The turret stops at once and the old numbers are put back.
+3. Press Start and wait about **10 minutes**. The robot does not drive; only the turret moves. The robot's spinning and driving are pretended (with made-up Pinpoint noise).
+4. Hold **B** or press STOP to stop at any time. The turret stops at once and nothing is saved.
 
-It first checks the wiring, then runs six steps, then a final test:
-
-- **Wiring check (step 0):** runs each of the four servos alone. All must turn the turret left and make the angle go up. If not, it stops and says which servo, or whether to flip `ENCODER_SIGN` or `SERVO_DIRECTION`.
-- **Final test:** after tuning, 20 moves to random spots, run twice: with the new numbers and with the numbers the turret started with. It keeps the new `KS`, `KP` and `KD` only if they are not worse. It says PASSED or CHECK IT (end error over 3°).
-- **Edge warning:** each gain is tried on a list of values. If the best one is the first or last on the list, it says so, because the true best may be outside the list.
-- **Every try is repeated twice and averaged**, because one run is noisy.
-- **Encoder scale check (in the LIMITS step):** the two stops should be about 450° apart. If not, it tells you the right `TICKS_PER_DEGREE`.
-
+In INIT: **A** zeroes again, **X** also finds the hard stops (about 1 more minute; the limits it finds are used until the app restarts but not saved), **Y** deletes the saved numbers. The screen shows which numbers are in use (saved or from the code).
 
 | Step | What it does | What it sets |
 | --- | --- | --- |
-| 1. FRICTION | Raises the power until the turret just moves, then lowers it until it stops, each way | `STALL_DEADBAND`, and where `KS` is tried |
-| 2. SPEED | Measures the speed at 0.15 and 0.25 power, both ways, and fits a line | `MAX_DEG_PER_SEC` (the real speed per unit of power; the feedforwards are scaled by it, so they should come out near 1.0) |
-| 3. LIMITS | Pushes slowly into each hard stop until the encoder stops, then sets the limits 25° back from where it stopped | `MIN_ANGLE`, `MAX_ANGLE` |
-| 4. GAINS | Moves 80°, 25° and 8° each way with different `KS`, `KD`, `KP` (the 80° moves are where it overshoots most); scores overshoot, settling time, shaking and the error left | `KS`, `KP`, `KD` |
-| 5. SPIN FF | Pretends the robot spins left and right, with noisy spin speed | `ROBOT_TURN_FF` |
-| 6. DRIVE FF | Pretends the robot drives sideways | `DRIVE_FF` |
+| 0. SELF-CHECK | Runs each servo alone. Each must turn the turret left and make the angle go up. If not, it says which servo, or to flip `ENCODER_SIGN` or `SERVO_DIRECTION` | nothing |
+| 1. FRICTION | Raises the power slowly until the turret just moves, each way | `START_POWER_LEFT` / `RIGHT`, `STALL_DEADBAND` |
+| 2. SPEED TABLE | Runs the turret at 10 powers each way and measures the speed, and how far it slides after the power is cut | `SPEED_POWERS`, `SPEED_LEFT`, `SPEED_RIGHT`, `AIM_MAX_SPEED`, `STOP_LAG_SEC`, `STOP_DECEL` |
+| 3. STOPS (only with X) | Pushes gently into each hard stop, sets the limits 25° inside | `MIN_ANGLE`, `MAX_ANGLE` (not saved) |
+| 4. AIM | Moves 80°, 25° and 8° each way, twice, with different slides, gains and hold zones. Scores how long it is off target, overshoot, end error and shaking. The gain is also scored with the robot spinning | `STOP_LAG_SEC`, `STOP_DECEL`, `AIM_GAIN`, `HOLD_DEG` |
+| 5. KEEP UP | Pretends the robot spins, then drives sideways past a spot | `ROBOT_TURN_FF`, `DRIVE_FF` |
+| FINAL TEST | 20 moves to random spots, once with the new numbers and once with the old ones | saves the new numbers only if they are not worse |
 
-When it finishes, the numbers are set (until the robot app restarts) and shown on the screen. Copy them into `subsystems/Turret.java`, or send them to Claude. If it stops early, nothing is changed. It gives up after 4 turret faults, or if the turret gets within 8° of a limit (not during the LIMITS step, which is meant to reach the stops). The turret pushes into each stop at low power for a moment, so keep wires clear.
+It says **PASSED** (end error under 2°, overshoot under 5°, no faults, no encoder jumps) or **CHECK IT**. The last line starts with `RESULT`: send a photo of it to Claude.
 
-The scores are a guide. After it finishes, check the result in the Turret Tuner (AIM and TRACK) before you trust it.
+- **Encoder jumps:** one tooth of the encoder gear is 6.4° of turret. If the angle jumps more than 5° in one loop, the encoder gear skipped a tooth (loose mesh, or the cable pulling the encoder). After 5 jumps it stops and says so: fix the mesh first, no tuning can aim with it.
+- **Edge warning:** each number is tried from a list. If the best is the first or last on the list, it says so.
+- It stops if the turret gets within 8° of a limit (except while finding the stops), or after 4 turret faults.
+- Each loop takes at least 20 ms, like a TeleOp loop, so the numbers fit TeleOp.
+- **Laptop check:** the tuner was run against 10 simulated turrets (gentle, steep, laggy, coasty, sticky, uneven, noisy, slow loop, a skipping encoder, and a very bad one). On all 8 realistic ones it passed and saved, with end errors under 1.5° and overshoot under 3.5°, at loop times of 12 to 30 ms (one exception: the steep turret at a 30 ms loop overshot 6.6°). It stopped correctly on the skipping encoder, and it kept the old numbers on the very bad one. **Not run on the robot yet.**
 
 ### Flywheel Auto Tuner
 
@@ -612,11 +612,9 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 
 **3. Turret** (`subsystems/Turret.java`)
 - [ ] Turn it by hand to check the wiring has slack from straight to 90° clockwise and to 360° counterclockwise.
-- [ ] `STALL_DEADBAND`: the smallest power that just starts the turret moving.
-- [ ] `KS`: the smallest power that gets the turret moving (a bit under `STALL_DEADBAND`).
-- [ ] `KP`, `KD`: with the robot still, nudge the aim with the D-pad. The turret should get there quickly and stop without swinging past. Raise `KP` if it is slow, raise `KD` if it overshoots.
-- [ ] `ROBOT_TURN_FF`: spin the robot on the spot and watch the turret error on telemetry. If it trails behind the turn, raise it a little (1.1, 1.2: the servos are slower under load than their free speed). If it runs ahead, lower it.
-- [ ] `DRIVE_FF`: drive sideways past the HIVE at about 40 in. Same rule as `ROBOT_TURN_FF`. The two usually end up about the same.
+- [ ] Run the [Turret Auto Tuner](#turret-auto-tuner). It sets and saves everything below; it must say PASSED with 0 encoder jumps.
+- [ ] Check it: with the robot still, nudge the aim with the D-pad. The turret should get there quickly and stop without swinging past.
+- [ ] Spin the robot on the spot and drive sideways past the HIVE at about 40 in, watching the turret error on telemetry. If it trails, raise `ROBOT_TURN_FF` / `DRIVE_FF` a little in the Turret Tuner; if it runs ahead, lower it.
 - [x] `PIVOT_FORWARD_IN`, `PIVOT_LEFT_IN`: where the turret center is relative to the robot center. Set from robot v9-solar: 47.9 mm (1.89 in) forward, 0 left.
 
 **4. Shooter**
