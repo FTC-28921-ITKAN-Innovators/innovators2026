@@ -89,6 +89,8 @@ public class TurretAutoTuner extends LinearOpMode {
     private Turret turret;
     private double t0Sec;
     private final List<String> lines = new ArrayList<>();
+    private static final int SHOW_LINES = 14;
+    private int scroll = 0;   // lines back from the end
     private String phase = "";
     private double lastShow = -1.0;
     private int faults = 0;
@@ -153,10 +155,13 @@ public class TurretAutoTuner extends LinearOpMode {
         phase = finished ? "DONE" : "STOPPED";
         String result = resultText(finished);
         lines.add(result);
-        try { RobotLog.ii("TurretAutoTuner", result); } catch (Throwable ignored) { }
+        try { for (String line : lines) RobotLog.ii("TurretAutoTuner", line); } catch (Throwable ignored) { }
+        // Done: D-pad up / down scrolls through ALL the results (the screen shows 14 lines)
         while (opModeIsActive()) {
+            if (gamepad1.dpadUpWasPressed()) scroll = Math.min(Math.max(0, lines.size() - SHOW_LINES), scroll + 10);
+            if (gamepad1.dpadDownWasPressed()) scroll = Math.max(0, scroll - 10);
             show(true);
-            sleep(200);
+            sleep(50);
         }
     }
 
@@ -945,8 +950,13 @@ public class TurretAutoTuner extends LinearOpMode {
         telemetry.addData("Step", phase);
         telemetry.addData("Turret angle", "%.1f deg from the front, faults %d, encoder jumps %d", turret.angle(), faults, jumps);
         telemetry.addLine("Hold B or press STOP to stop.");
-        int from = Math.max(0, lines.size() - 14);
-        for (int i = from; i < lines.size(); i++) telemetry.addLine(lines.get(i));
+        int to = Math.max(0, lines.size() - scroll);
+        int from = Math.max(0, to - SHOW_LINES);
+        if (lines.size() > SHOW_LINES) {
+            telemetry.addLine(String.format(Locale.US, "Lines %d-%d of %d. D-pad up = earlier, down = later (when done).",
+                    from + 1, to, lines.size()));
+        }
+        for (int i = from; i < to; i++) telemetry.addLine(lines.get(i));
         telemetry.update();
     }
 

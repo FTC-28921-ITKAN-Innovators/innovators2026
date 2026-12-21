@@ -130,6 +130,15 @@ public class Turret {
     /** Below this speed (deg/s) the turret counts as standing still and gets START_POWER to break free. */
     public static double STANDING_DEG_PER_SEC = 4.0;
     /**
+     * Unstick: if the turret stands still off target (outside HOLD_DEG) for UNSTICK_AFTER_SEC, it
+     * pushes harder, UNSTICK_RATE more power per second, at most UNSTICK_MAX more, until it moves.
+     * This gets it past a stiff spot or a pulling cable, where START_POWER isn't enough. The extra
+     * goes back to 0 the moment the turret moves. 0 = off.
+     */
+    public static double UNSTICK_AFTER_SEC = 0.10;
+    public static double UNSTICK_RATE = 0.15;
+    public static double UNSTICK_MAX = 0.05;
+    /**
      * Keep up while the robot spins. 1.0 = exactly the robot's turn rate (the speed table turns it
      * into the right power). Raise it a little if the turret trails while the robot turns.
      */
@@ -331,9 +340,27 @@ public class Turret {
         }
         power = Range.clip(power, -MAX_POWER, MAX_POWER);
 
+        // Unstick: standing still off target, so push a little harder each loop until it moves
+        double err = targetAngle - current;
+        if (Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC
+                && (power == 0.0 || Math.signum(power) == Math.signum(err))) {
+            double step = Math.min(dt, 0.05);   // a long gap (after a pause) doesn't count as stuck
+            stuckSec += step;
+            if (stuckSec > UNSTICK_AFTER_SEC) unstick = Math.min(UNSTICK_MAX, unstick + UNSTICK_RATE * step);
+        } else {
+            stuckSec = 0.0;
+            unstick = 0.0;
+        }
+        if (unstick > 0.0) {
+            power = Math.copySign(Math.min(MAX_POWER, Math.abs(power) + unstick), err);
+            if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
+        }
+
         checkStall(current, power, dt);
         setPower(fault == null ? power : 0.0);
     }
+
+    private double stuckSec = 0.0, unstick = 0.0;
 
     /**
      * The turret's control law, with no hardware (so it can be tested on a laptop). Servo power,
