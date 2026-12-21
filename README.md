@@ -121,6 +121,8 @@ The driver and the operator both change the same aim adjustment, which shows on 
 
 It uses the same positions as every other TeleOp and auto, from `Flower.java` (up **0**, where it starts, and down **0.5**) and `Blocker.java` (closed **0.750**, where it starts, and open **0.500**). The turret servos get no power here, so the turret is free to turn.
 
+**Where the power goes** (bottom of the Driver Station, also in *Simple TeleOp (field centric)*, `subsystems/PowerMonitor.java`): the current of every motor in the configuration and of each hub, and the mAh each has used since Start, biggest first. "Servos, sensors, hubs" is what the hubs take minus the motors. "At this rate" says how many mAh one 2:30 match would use; a full battery holds about 3000 mAh. Only one motor or hub is read per loop (each read takes about 2 to 3 ms), so the numbers update every few loops.
+
 ### Simple shoot TeleOps (no aiming, fixed speed)
 
 The easiest way to shoot while the shooting isn't tuned yet. There are four: **Blue Field Centric (simple shoot)**, **Blue Robot Centric (simple shoot)**, **Red Field Centric (simple shoot)** and **Red Robot Centric (simple shoot)**. All the other TeleOps are unchanged.

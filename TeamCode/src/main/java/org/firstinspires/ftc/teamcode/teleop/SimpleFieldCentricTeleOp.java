@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.PowerMonitor;
 
 import java.util.Locale;
 
@@ -62,6 +63,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
     private Follower follower;
     private Intake intake;
     private Flywheel flywheel;
+    private PowerMonitor power;                 // where the battery's power goes (bottom of the screen)
     private Servo flower;
     private Servo blocker;
     private boolean flowerDown = false;
@@ -94,6 +96,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
         follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
         flywheel = new Flywheel(hardwareMap);
+        power = new PowerMonitor(hardwareMap);
         battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
         // No position is sent here: servos must not move during INIT.
         flower = hardwareMap.get(Servo.class, Flower.HARDWARE_NAME);
@@ -111,6 +114,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
         // Whichever way the robot's INTAKE side points at Start is "forward" for the stick. Options resets it.
         follower.update();
         resetForward();
+        power.reset();
     }
 
     @Override
@@ -211,6 +215,8 @@ public class SimpleFieldCentricTeleOp extends OpMode {
         telemetry.addData("Flower", String.format(Locale.US, "%s (%.3f)",
                 flowerDown ? "DOWN" : "up", flowerDown ? Flower.POSITION_B : Flower.POSITION_A));
         telemetry.addData("Y button / Y presses", "%s / %d", gamepad1.y ? "HELD" : "not pressed", yPresses);
+        power.update();
+        power.addTelemetry(telemetry);
     }
 
     @Override
