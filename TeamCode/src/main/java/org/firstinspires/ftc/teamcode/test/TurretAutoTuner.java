@@ -765,24 +765,90 @@ public class TurretAutoTuner extends LinearOpMode {
 
     private double now() { return Turret.now() - t0Sec; }
 
-    /** Moves the turret to this angle (from the robot's front) with the numbers now set, until within tolerance for 0.2 s. */
+    /** Pulse power for goTo, left and right: grows if a pulse doesn't move the turret, shrinks if it moves too far. */
+    private double pulseLeft = Double.NaN, pulseRight = Double.NaN;
+    /** How much earlier than planned goTo lets go on a far move, learned from how far it slid past. */
+    private double farExtraLeft = 0.0, farExtraRight = 0.0;
+
+    /**
+     * Moves the turret to this angle (from the robot's front). It does NOT use the aim numbers,
+     * because they are not tuned yet and on a steep servo they make it swing back and forth. Far
+     * away it drives at a low power and lets go early; close by it gives short pulses (one loop of
+     * just-moving power) and waits for the turret to stop after each. Done when within tolerance
+     * and stopped, or close (3x tolerance) after 15 pulses.
+     */
     private void goTo(double degrees, double tolerance, double timeoutSeconds) {
-        Pose goal = spotAt(ROBOT, degrees);
+        if (Double.isNaN(pulseLeft)) { pulseLeft = Turret.START_POWER_LEFT; pulseRight = Turret.START_POWER_RIGHT; }
         double t0 = now();
-        double closeSince = -1.0;
+        int pulses = 0;
         while (now() - t0 < timeoutSeconds) {
             check();
-            turret.update(ROBOT, 0.0, goal, 0.0);
-            tick();
-            if (handleFault()) continue;
-            if (Math.abs(turret.angle() - degrees) < tolerance) {
-                if (closeSince < 0.0) closeSince = now();
-                if (now() - closeSince > 0.2) break;
-            } else {
-                closeSince = -1.0;
+            if (handleFault()) { tick(); continue; }
+            double err = degrees - turret.angle();
+            if (Math.abs(err) <= tolerance || (pulses >= 15 && Math.abs(err) <= 3.0 * tolerance)) {
+                waitStopped();
+                if (Math.abs(degrees - turret.angle()) <= 3.0 * tolerance) break;
+                continue;
             }
+            double dir = Math.signum(err);
+            double pulse = dir > 0 ? pulseLeft : pulseRight;
+            if (Math.abs(err) > 20.0) {
+                // Far: drive a little above the just-moving power, let go while still well short
+                double extra = dir > 0 ? farExtraLeft : farExtraRight;
+                double last = turret.angle(), lastT = now();
+                while (now() - t0 < timeoutSeconds) {
+                    check();
+                    double a = turret.angle();
+                    double speed = Math.abs(a - last) / Math.max(now() - lastT, 1e-3);
+                    last = a;
+                    lastT = now();
+                    double left = dir * (degrees - a);
+                    if (left < 8.0 + 0.08 * speed + extra) break;
+                    turret.testPower(dir * Math.min(0.30, pulse + 0.03));
+                    tick();
+                }
+                turret.testPower(0.0);
+                waitStopped();
+                // Slid past the goal (or within 3 deg of it): let go earlier next time
+                double past = dir * (turret.angle() - degrees) + 3.0;
+                if (past > 0.0) extra += past;
+                else if (past < -15.0) extra = Math.max(0.0, extra - 5.0);   // stopped far short: a bit later
+                if (dir > 0) farExtraLeft = extra; else farExtraRight = extra;
+                continue;
+            }
+            // Close: a short pulse, held only until the turret starts to move (a slow servo needs
+            // more than one loop), then let it stop
+            double before = turret.angle();
+            double pulseStart = now();
+            while (now() - pulseStart < 0.25 && Math.abs(turret.angle() - before) < 0.3) {
+                check();
+                turret.testPower(dir * pulse);
+                tick();
+            }
+            turret.testPower(0.0);
+            waitStopped();
+            pulses++;
+            double moved = Math.abs(turret.angle() - before);
+            if (moved < 0.3) pulse = Math.min(0.30, pulse + 0.005);          // didn't move: a bit more
+            else if (moved > 2.0 * tolerance) pulse = Math.max(0.02, pulse - 0.005);   // too far: a bit less
+            if (dir > 0) pulseLeft = pulse; else pulseRight = pulse;
         }
         turret.testPower(0.0);
+    }
+
+    /** Power off until the turret has stopped (under 0.2 deg per loop for 3 loops) or 0.6 s. */
+    private void waitStopped() {
+        double t0 = now();
+        double last = turret.angle();
+        int still = 0;
+        while (now() - t0 < 0.6 && still < 3) {
+            check();
+            turret.testPower(0.0);
+            tick();
+            double a = turret.angle();
+            still = Math.abs(a - last) < 0.2 ? still + 1 : 0;
+            last = a;
+        }
     }
 
     private void restoreStartNumbers() {

@@ -17,7 +17,10 @@ import java.util.Locale;
  * and of each hub, and how much charge (mAh) each one has used since Start.
  *
  * Each hub measures the total current it takes from the battery: its motors, its servos, its
- * sensors and the hub itself. "Servos, sensors, hubs" is that total minus the motors.
+ * sensors and the hub itself. A motor's own current sensor measures the current in the motor's
+ * windings, which is MORE than it takes from the battery when it runs at part power (at power
+ * 0.5 the battery gives about half of it). So each motor's battery share is its current times
+ * its power. "Servos, sensors, hubs" is the hubs' total minus those shares.
  *
  * Reading a current takes about 2 to 3 ms (one message to the hub), so only ONE motor or hub is
  * read per loop, in turn. Each one is read again every few loops, which is plenty for mAh.
@@ -49,7 +52,9 @@ public class PowerMonitor {
         void read(double nowSec) {
             double a;
             try {
-                a = motor != null ? motor.getCurrent(CurrentUnit.AMPS) : hub.getCurrent(CurrentUnit.AMPS);
+                // A motor: winding current x |power| = what it takes from the battery
+                a = motor != null ? motor.getCurrent(CurrentUnit.AMPS) * Math.min(1.0, Math.abs(motor.getPower()))
+                        : hub.getCurrent(CurrentUnit.AMPS);
             } catch (RuntimeException e) {
                 failed = true;
                 return;
