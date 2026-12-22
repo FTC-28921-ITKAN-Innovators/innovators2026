@@ -81,13 +81,14 @@ public class Turret {
 
     // ---- Limits, measured from STRAIGHT (out the robot's right side). The Turret Auto Tuner found
     // the hard stops 277 degrees clockwise and 195 counterclockwise of straight (472 in all, Dec 2026,
-    // turret zeroed out the real right side). These stop 45 degrees inside each end (the team asked
-    // for a smaller range; was 25). From the robot's front that's -322 to +60: still more than a
-    // full turn (382), so every direction can be reached; for directions about 38 to 60 degrees left
-    // of the front the turret can go either way and picks the nearer one; it only wraps when the
-    // goal leaves that overlap. ----
+    // turret zeroed out the real right side). The team set these with the Turret Limits OpMode
+    // (Dec 2026): -232 (45 inside the clockwise stop) and 179 (16 inside the counterclockwise one).
+    // A limits file saved by that OpMode wins over these. From the robot's front that's -322 to +89:
+    // more than a full turn (411), so every direction can be reached; for directions about 38 to 89
+    // degrees left of the front the turret can go either way and picks the nearer one; it only wraps
+    // when the goal leaves that overlap. ----
     public static double MIN_ANGLE = -232.0;
-    public static double MAX_ANGLE = 150.0;
+    public static double MAX_ANGLE = 179.0;
     /**
      * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
      * this far past it, then swings round. Stops it swinging a full turn back and forth when the
