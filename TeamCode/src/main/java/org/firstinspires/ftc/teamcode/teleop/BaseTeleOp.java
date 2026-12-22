@@ -41,7 +41,8 @@ import java.util.List;
  *                       or the shot isn't possible (too close to the HIVE, too far, moving
  *                       in a way that can't score), feeding stops and the blocker closes.
  *   A                   flywheel on/off (it starts on; it only spins while shooting, no idle)
- *   D-pad up / down     turret TeleOps: speed +/- 25 ticks/s on top of DistanceTable
+ *   D-pad up / down     turret TeleOps: speed +/- 25 ticks/s on top of the fixed speed
+ *                       (Flywheel.FIXED_TICKS_PER_SEC; DistanceTable if USE_DISTANCE_TABLE)
  *                       (no-turret TeleOps: +/- 100 RPM, ignored while bang-bang)
  *   B                   reset the speed adjustment to 0
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
@@ -169,9 +170,21 @@ public abstract class BaseTeleOp extends OpMode {
         return false;
     }
 
-    /** The turret TeleOps pick the flywheel speed from DistanceTable. */
+    /**
+     * false = the turret TeleOps shoot at one fixed speed, Flywheel.FIXED_TICKS_PER_SEC (plus the
+     * D-pad), instead of DistanceTable (the team asked: the table isn't measured yet). The Distance
+     * Table Tuner always uses the table. true = back to the table.
+     */
+    public static boolean USE_DISTANCE_TABLE = false;
+
+    /** The turret TeleOps set the flywheel speed here (D-pad = ticks/s on top). */
     private boolean distanceSpeed() {
         return !fixedShooter() && !simpleShoot();
+    }
+
+    /** Flywheel speed before the D-pad: DistanceTable, or the fixed speed while the table is off. */
+    private double baseTicks(double distanceIn) {
+        return USE_DISTANCE_TABLE || tableTuner() ? DistanceTable.ticksFor(distanceIn) : Flywheel.FIXED_TICKS_PER_SEC;
     }
 
     @Override
@@ -278,7 +291,7 @@ public abstract class BaseTeleOp extends OpMode {
         }
         saveRow = false;
         if (distanceSpeed() && Double.isFinite(shot.distanceIn)) {
-            flywheel.setBangTarget(DistanceTable.ticksFor(shot.distanceIn) + ticksTrim);
+            flywheel.setBangTarget(baseTicks(shot.distanceIn) + ticksTrim);
         }
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
@@ -526,9 +539,9 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
         telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");
         if (distanceSpeed()) {
-            telemetry.addData("Flywheel speed", "%.0f in: %.0f ticks/s (table %.0f %+.0f)",
-                    shot.distanceIn, DistanceTable.ticksFor(shot.distanceIn) + ticksTrim,
-                    DistanceTable.ticksFor(shot.distanceIn), ticksTrim);
+            telemetry.addData("Flywheel speed", "%.0f in: %.0f ticks/s (%s %.0f %+.0f)",
+                    shot.distanceIn, baseTicks(shot.distanceIn) + ticksTrim,
+                    USE_DISTANCE_TABLE ? "table" : "fixed", baseTicks(shot.distanceIn), ticksTrim);
         }
         if (shot.valid) {
             telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",

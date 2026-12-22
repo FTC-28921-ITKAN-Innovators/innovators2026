@@ -167,7 +167,7 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### The distance table
 
-The four turret TeleOps pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The autos still use one speed (1400).
+**The table is OFF for now** (`BaseTeleOp.USE_DISTANCE_TABLE = false`, the team asked, because its numbers aren't measured yet): the four turret TeleOps shoot at one fixed speed, 1400 ticks/s (`Flywheel.FIXED_TICKS_PER_SEC`), and the D-pad adds or takes 25 ticks/s. With it on (`true`), they pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The Distance Table Tuner always uses the table. The autos use one speed (1400).
 
 **The numbers in it are guesses until you measure them.** Run **Distance Table Tuner (Blue)** or **(Red)** in the *Test* group. It drives and aims like the turret TeleOp.
 
