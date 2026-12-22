@@ -50,7 +50,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 2. **Turret:** the first INIT after the robot powers on zeroes the turret. It must be **straight** at that moment. Straight points out the robot's **right side** (`Turret.STRAIGHT_DEG` = −90°): that's how both autos start, robot sideways along the wall, turret facing the HIVE.
 3. **Robot position:**
    - If an autonomous ran just before, TeleOp starts from where the auto ended.
-   - Otherwise it assumes the robot is on the alliance start spot, the same spot the autos start from: **blue** x 80, y 132.5, front facing the red side (0°); **red** x 61.5, y 9, front facing the blue side (180°). Put it there.
+   - Otherwise it assumes the robot is on the alliance start spot, the same spot the autos start from: **blue** x 80, y 132.5: against the rear wall (the wall facing the audience), its front pointing toward the blue drivers' wall (0°); **red** x 61.5, y 9: against the audience wall, its front pointing toward the red drivers' wall (180°). Either way the right side (the shooter, turret straight) faces into the field, toward the HIVE. Put it there.
 
 ### Driver controls (gamepad 1)
 
