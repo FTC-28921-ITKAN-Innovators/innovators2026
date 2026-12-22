@@ -585,9 +585,24 @@ public class Turret {
         }
     }
 
-    /** The limits as the saved file's text. */
-    public static String limitsText(double min, double max) {
-        return String.format(Locale.US, "MIN_ANGLE %.1f%nMAX_ANGLE %.1f%n", min, max);
+    /** True once a measured TICKS_PER_DEGREE (Turret Limits' full turn) is saved or loaded. */
+    public static boolean scaleSaved = false;
+
+    /** The limits (and the measured scale, unless NaN) as the saved file's text. */
+    public static String limitsText(double min, double max, double ticksPerDegree) {
+        String text = String.format(Locale.US, "MIN_ANGLE %.1f%nMAX_ANGLE %.1f%n", min, max);
+        if (!Double.isNaN(ticksPerDegree)) text += String.format(Locale.US, "TICKS_PER_DEGREE %.3f%n", ticksPerDegree);
+        return text;
+    }
+
+    /**
+     * Turret Limits' full turn: encoder counts for one full turn of the turret -> ticks per degree.
+     * Returns NaN if it can't be a full turn (more than 25% from what the gears say, 49).
+     */
+    public static double ticksPerDegreeFromTurn(double countsForOneTurn) {
+        double tpd = Math.abs(countsForOneTurn) / 360.0;
+        double gears = ENCODER_TICKS_PER_REV * (TURRET_TEETH / ENCODER_GEAR_TEETH) / 360.0;
+        return (tpd > 0.75 * gears && tpd < 1.25 * gears) ? tpd : Double.NaN;
     }
 
     /**
@@ -607,27 +622,37 @@ public class Turret {
         double min = number(m, "MIN_ANGLE", -450.0, -5.0);
         double max = number(m, "MAX_ANGLE", 5.0, 450.0);
         if (max - min > 480.0) throw new IllegalArgumentException("limits more than 480 deg apart");
+        double tpd = m.containsKey("TICKS_PER_DEGREE") ? number(m, "TICKS_PER_DEGREE", 30.0, 80.0) : Double.NaN;
         MIN_ANGLE = min;
         MAX_ANGLE = max;
-        return String.format(Locale.US, "saved limits %.0f / %.0f%s", min, max, when.isEmpty() ? "" : ", " + when);
+        if (!Double.isNaN(tpd)) { TICKS_PER_DEGREE = tpd; scaleSaved = true; }
+        return String.format(Locale.US, "saved limits %.0f / %.0f%s%s", min, max,
+                Double.isNaN(tpd) ? "" : String.format(Locale.US, ", %.2f ticks/deg", tpd),
+                when.isEmpty() ? "" : ", " + when);
     }
 
-    /** Checks, saves and applies the limits. Returns null if it worked, else why not. */
-    public static String saveLimits(double min, double max, String when) {
-        String text = "# Turret Limits, " + when + "\n" + limitsText(min, max);
+    /**
+     * Checks, saves and applies the limits and, unless ticksPerDegree is NaN, the measured scale (a
+     * scale saved before is kept). Returns null if it worked, else why not.
+     */
+    public static String saveLimits(double min, double max, double ticksPerDegree, String when) {
+        if (Double.isNaN(ticksPerDegree) && scaleSaved) ticksPerDegree = TICKS_PER_DEGREE;
+        String text = "# Turret Limits, " + when + "\n" + limitsText(min, max, ticksPerDegree);
         try {
-            double oldMin = MIN_ANGLE, oldMax = MAX_ANGLE;
+            double oldMin = MIN_ANGLE, oldMax = MAX_ANGLE, oldTpd = TICKS_PER_DEGREE;
+            boolean oldScaleSaved = scaleSaved;
             String note = applyLimits(text);   // throws if the numbers are bad: nothing saved
             MIN_ANGLE = oldMin;
             MAX_ANGLE = oldMax;
+            TICKS_PER_DEGREE = oldTpd;
+            scaleSaved = oldScaleSaved;
             File f = limitsFile();
             File dir = f.getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return "cannot make " + dir;
             try (OutputStream out = new FileOutputStream(f)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
             }
-            MIN_ANGLE = min;
-            MAX_ANGLE = max;
+            applyLimits(text);
             limitsNote = note;
             return null;
         } catch (Throwable t) {

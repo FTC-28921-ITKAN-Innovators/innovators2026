@@ -427,15 +427,21 @@ The `Flywheel` class ignores noisy encoder reads: it keeps the last 7 speed read
 
 ### Turret Limits
 
-Sets how far the turret may turn each way, by hand, and saves it on the Control Hub (`/sdcard/FIRST/turret_limits.txt`). Every OpMode uses the saved limits after that, instead of `MIN_ANGLE` / `MAX_ANGLE` in `Turret.java`.
+Sets how far the turret may turn each way, by hand, can measure the encoder scale with full turns, and saves both on the Control Hub (`/sdcard/FIRST/turret_limits.txt`). Every OpMode uses the saved numbers after that, instead of `MIN_ANGLE` / `MAX_ANGLE` / `TICKS_PER_DEGREE` in `Turret.java`.
 
 1. Put the turret **straight** (out the right side) and press INIT. A zeros it here again.
 2. Press Start. The left stick turns the turret slowly (hold the right trigger for faster). The old limits are off while this runs, so watch the wires.
 3. Turn it right as far as it should ever go. Press the **right bumper**. The screen shows a negative number.
 4. Turn it left as far as it should ever go. Press the **left bumper**. The screen shows a positive number.
-5. Press **A** to save. If you only set one side, the other keeps its old number.
+5. Optional, **measure the scale** (do this if the code thinks the turret is further round than it really is):
+   1. Put a piece of tape on the turret and one on the frame next to it. Turn the turret right to about −220 on the screen and line the tapes up. Press **B**.
+   2. Turn the turret left exactly **one full turn**, until the tapes line up again. Press **B**. The screen shows the ticks per degree for that turn.
+   3. Turn it right one full turn back to the tapes. Press **B** again. That's a second turn.
+   4. The two turns should be under 1.5% apart. If they're further apart, the encoder gear is probably slipping: fix the gear mesh first. X forgets the turns.
+   The screen also shows how far off the code was (for example "+9.5%, +26° over a 277° turn").
+6. Press **A** to save. If you only set one side, the other keeps its old number. If you measured the scale, it is saved too, and the limits you marked stay at the same real spots.
 
-Y in INIT deletes the saved limits (`Turret.java`'s numbers come back after the robot app restarts). It refuses limits that don't make sense: the right limit must be 5° to 450° right of straight, the left 5° to 450° left, and 480° at most in all. Save and load are checked on a laptop, not yet on the robot.
+Y in INIT deletes the saved file (`Turret.java`'s limits and scale come back after the robot app restarts). It refuses numbers that don't make sense: the right limit must be 5° to 450° right of straight, the left 5° to 450° left, 480° at most in all; a full turn must be within 25% of what the gears say (49 ticks per degree), and a saved scale must be 30 to 80. After saving a new scale, send Claude the number so it goes in the code too, and re-run the Turret Auto Tuner (without X): its speeds were measured in the old degrees. Save, load and the scale math are checked on a laptop, not yet on the robot.
 
 ### Odometry Direction Check
 
