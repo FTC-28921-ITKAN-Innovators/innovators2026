@@ -23,17 +23,18 @@ import java.util.function.DoubleConsumer;
  * The robot does NOT drive. The turret moves only; the robot's spinning and driving are pretended
  * (a made-up robot pose is fed to the turret), so it needs no space and no Pinpoint.
  *
+ *   STOPS FIRST    only if X was pressed in INIT, and before anything else: from straight, pushes
+ *                  gently into each hard stop and sets MIN_ANGLE / MAX_ANGLE 25 degrees inside
+ *                  them, so no later step can run into a stop.
  *   0. SELF-CHECK  each servo alone must turn the turret left and make the angle go up.
  *   1. FRICTION    the power that just gets the turret moving, each way (START_POWER_LEFT / RIGHT).
  *   2. SPEED TABLE the turret's speed at 10 powers each way, and how far it slides after the
  *                  power is cut (STOP_LAG_SEC, STOP_DECEL). This is what the aim is built on.
- *   3. STOPS       only if X was pressed in INIT: pushes gently into each hard stop and sets
- *                  MIN_ANGLE / MAX_ANGLE 25 degrees inside them.
- *   4. AIM         tries a smaller or bigger slide, AIM_GAIN and HOLD_DEG on moves of 80, 25
+ *   3. AIM         tries a smaller or bigger slide, AIM_GAIN and HOLD_DEG on moves of 80, 25
  *                  and 8 degrees, scoring overshoot, settling time, shaking and the error left.
  *                  AIM_GAIN is also scored with the robot spinning (a low gain falls behind).
  *                  Then the slide once more next to the best, as the best gain can change it.
- *   5. KEEP UP     pretends the robot spins (up to 140 deg/s) to pick ROBOT_TURN_FF, and drives
+ *   4. KEEP UP     pretends the robot spins (up to 140 deg/s) to pick ROBOT_TURN_FF, and drives
  *                  sideways past a spot to pick DRIVE_FF.
  *   Then a FINAL TEST of 20 moves with the new numbers and with the numbers it started with. The
  *   new numbers are kept and saved only if they are not worse.
@@ -54,7 +55,6 @@ public class TurretAutoTuner extends LinearOpMode {
         Abort(String message) { super(message); }
     }
 
-    private static final double FRONT = 0.0;                 // aim straight ahead of the robot: the middle of the range
     private static final Pose ROBOT = new Pose(72.0, 72.0, 0.0);
     private static final double SPOT_DISTANCE_IN = 48.0;
     private static final double EDGE_MARGIN_DEG = 8.0;       // abort if the turret gets this near a limit
@@ -168,14 +168,20 @@ public class TurretAutoTuner extends LinearOpMode {
     // ---------------------------------------------------------------- the steps
 
     private void runAll() {
+        if (findStops) {
+            // First, from straight (where the turret was put), so every later step knows the real stops.
+            phase = "STOPS (first)";
+            findLimits(Math.max(0.10, 1.3 * Math.max(Turret.START_POWER_LEFT, Turret.START_POWER_RIGHT)));
+        }
+
         phase = "Moving to the middle";
         show(true);
-        goTo(FRONT, 3.0, 6.0);
+        goTo(front(), 3.0, 6.0);
 
-        phase = "0/5 SELF-CHECK";
+        phase = "0/4 SELF-CHECK";
         selfCheck();
 
-        phase = "1/5 FRICTION";
+        phase = "1/4 FRICTION";
         double breakLeft = breakaway(+1);
         double breakRight = breakaway(-1);
         Turret.START_POWER_LEFT = round(breakLeft + 0.005, 1000.0);
@@ -183,15 +189,10 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.STALL_DEADBAND = Math.max(0.12, round(breakLeft + breakRight, 100.0));   // about 2x the start power
         lines.add(String.format(Locale.US, "Starts moving at: left %.3f, right %.3f", breakLeft, breakRight));
 
-        phase = "2/5 SPEED TABLE";
+        phase = "2/4 SPEED TABLE";
         measureSpeedTable(Math.min(breakLeft, breakRight));
 
-        if (findStops) {
-            phase = "3/5 STOPS";
-            findLimits(Math.max(0.10, 1.3 * Math.max(breakLeft, breakRight)));
-        }
-
-        phase = "4/5 AIM";
+        phase = "3/4 AIM";
         // The slide measured with the power cut is the most it can slide; while the aim still
         // pushes (just less) it stops sooner. So try smaller slides too.
         double lag = Turret.STOP_LAG_SEC, decel = Turret.STOP_DECEL;
@@ -212,11 +213,11 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.STOP_DECEL = scale > 0.0 ? Math.min(1e6, Math.max(1.0, Math.round(decel / scale))) : 1e6;
         pickBest("HOLD_DEG", HOLD_VALUES, false, false, v -> Turret.HOLD_DEG = v);
 
-        phase = "5/5 KEEP UP";
+        phase = "4/4 KEEP UP";
         Turret.ROBOT_TURN_FF = pickBestFeedforward(true);
         Turret.DRIVE_FF = pickBestFeedforward(false);
 
-        goTo(FRONT, 3.0, 6.0);
+        goTo(front(), 3.0, 6.0);
         phase = "FINAL TEST";
         try {
             finalVerdict = compareWithStart();
@@ -226,7 +227,7 @@ public class TurretAutoTuner extends LinearOpMode {
             finalVerdict = "FINAL TEST FAILED (" + e.getMessage() + "): nothing saved, numbers put back.";
         }
         lines.add(finalVerdict);
-        goTo(FRONT, 3.0, 6.0);
+        goTo(front(), 3.0, 6.0);
     }
 
     // ---------------------------------------------------------------- step 0: wiring check
@@ -235,7 +236,7 @@ public class TurretAutoTuner extends LinearOpMode {
     private void selfCheck() {
         double[] delta = new double[4];
         for (int i = 0; i < 4; i++) {
-            goTo(FRONT, 3.0, 6.0);
+            goTo(front(), 3.0, 6.0);
             pause(0.3);
             double a0 = turret.angle();
             double t0 = now();
@@ -243,7 +244,7 @@ public class TurretAutoTuner extends LinearOpMode {
                 check();
                 turret.testServo(i, 0.5);
                 tick();
-                if (Math.abs(turret.angle() - FRONT) > 60.0) break;   // never near a limit
+                if (Math.abs(turret.angle() - front()) > 60.0) break;   // never near a limit
             }
             turret.stop();
             pause(0.3);
@@ -270,7 +271,7 @@ public class TurretAutoTuner extends LinearOpMode {
 
     /** Raises the power slowly until the turret moves 1.5 degrees. Returns that power. */
     private double breakaway(int dir) {
-        goTo(FRONT, 3.0, 6.0);
+        goTo(front(), 3.0, 6.0);
         pause(0.4);
         double start = turret.angle();
         for (double p = 0.03; p <= 0.30; p += 0.005) {
@@ -356,6 +357,9 @@ public class TurretAutoTuner extends LinearOpMode {
      * an angle can be reached both ways (there the turret would take the nearer way, not the one
      * the tuner asked for).
      */
+    /** The middle of the safe range: where each test starts. */
+    private static double front() { return 0.5 * (safeLo() + safeHi()); }
+
     private static double safeLo() { return Math.max(Turret.minAngle(), Turret.maxAngle() - 360.0) + EDGE_MARGIN_DEG + 5.0; }
     private static double safeHi() { return Math.min(Turret.maxAngle(), Turret.minAngle() + 360.0) - EDGE_MARGIN_DEG - 5.0; }
 
@@ -434,7 +438,7 @@ public class TurretAutoTuner extends LinearOpMode {
     private void findLimits(double power) {
         double oldMin = Turret.MIN_ANGLE;
         double oldMax = Turret.MAX_ANGLE;
-        goTo(FRONT, 3.0, 6.0);
+        turret.stop();   // starts from straight, where the turret was put: the old limits may be wrong
         pause(0.3);
         searchingLimits = true;
         Turret.MIN_ANGLE = -SEARCH_RANGE_DEG;     // wide, so the software limit does not stop it first
@@ -443,9 +447,9 @@ public class TurretAutoTuner extends LinearOpMode {
         double right;
         try {
             left = driveToStop(+1, power);
-            backToMiddle(-1);
+            backToStraight(-1);
             right = driveToStop(-1, power);
-            backToMiddle(+1);
+            backToStraight(+1);
         } catch (Abort e) {
             searchingLimits = false;
             Turret.MIN_ANGLE = oldMin;
@@ -465,18 +469,18 @@ public class TurretAutoTuner extends LinearOpMode {
         Turret.MAX_ANGLE = Math.round(left - Turret.STRAIGHT_DEG - LIMIT_MARGIN_DEG);
         lines.add(String.format(Locale.US, "New limits (until the robot app restarts, NOT saved): MIN_ANGLE %.0f, MAX_ANGLE %.0f",
                 Turret.MIN_ANGLE, Turret.MAX_ANGLE));
-        goTo(FRONT, 3.0, 8.0);
+        goTo(front(), 3.0, 8.0);
     }
 
-    /** Moves one way (testPower, so the wide limits do not matter) until it is within 10 degrees of the front. */
-    private void backToMiddle(int dir) {
+    /** Moves one way (testPower, so the wide limits do not matter) until it is within 10 degrees of straight. */
+    private void backToStraight(int dir) {
         double t0 = now();
         while (true) {
             check();
             turret.testPower(dir * 0.3);
             tick();
             double a = turret.angle();
-            if (dir < 0 ? a <= FRONT + 10.0 : a >= FRONT - 10.0) break;
+            if (dir < 0 ? a <= Turret.STRAIGHT_DEG + 10.0 : a >= Turret.STRAIGHT_DEG - 10.0) break;
             if (now() - t0 > 20.0) {
                 turret.testPower(0.0);
                 throw new Abort("the turret did not come back from the stop within 20 s");
@@ -631,9 +635,9 @@ public class TurretAutoTuner extends LinearOpMode {
      * out and back) with a spot 48 in ahead, over 2 s. Returns {score, average error, worst error}.
      */
     private double[] runMotion(boolean spin, double sign) {
-        goTo(FRONT, 3.0, 6.0);
+        goTo(front(), 3.0, 6.0);
         pause(0.2);
-        Pose spot = spotAt(ROBOT, FRONT);
+        Pose spot = spotAt(ROBOT, front());
         double period = 2.0;
         double total = period + 0.6;
         double heading = Math.toRadians(90.0) * sign;
@@ -683,8 +687,8 @@ public class TurretAutoTuner extends LinearOpMode {
     /** 20 aims at random spots with the numbers now set. Returns {worst end error, worst overshoot, average settle, faults}. */
     private double[] finalTest() {
         Random random = new Random(7);
-        goTo(FRONT, 3.0, 6.0);
-        double current = FRONT;
+        goTo(front(), 3.0, 6.0);
+        double current = front();
         double worstFinal = 0.0, worstOvershoot = 0.0, settleSum = 0.0;
         int moves = 20;
         int faultsBefore = faults;

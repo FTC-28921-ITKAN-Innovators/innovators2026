@@ -392,7 +392,7 @@ Tunes the turret by itself and **saves** the numbers on the Control Hub (`/sdcar
 3. Press Start and wait about **10 minutes**. The robot does not drive; only the turret moves. The robot's spinning and driving are pretended (with made-up Pinpoint noise).
 4. Hold **B** or press STOP to stop at any time. The turret stops at once and nothing is saved.
 
-In INIT: **A** zeroes again, **X** also finds the hard stops (about 1 more minute; the limits it finds are used until the app restarts but not saved), **Y** deletes the saved numbers. The screen shows which numbers are in use (saved or from the code).
+In INIT: **A** zeroes again, **X** also finds the hard stops, **first**, before any other test, starting from straight (about 1 more minute). So the later tests use the real stops and never run into one. The limits it finds are used until the app restarts but not saved: send Claude the photo so they go in the code, **Y** deletes the saved numbers. The screen shows which numbers are in use (saved or from the code).
 
 | Step | What it does | What it sets |
 | --- | --- | --- |
