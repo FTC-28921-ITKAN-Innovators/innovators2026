@@ -607,8 +607,28 @@ To check that it compiles without a robot, run this from the project folder:
 
 1. Connect to the robot (above, or with a USB cable).
 2. In Android Studio, pick the Control Hub in the device list at the top, and **TeamCode** in the box next to it.
-3. Press the green **Run** button (▶). It builds the code and installs it on the Control Hub. That takes about a minute.
+3. Press the green **Run** button (▶). It builds the code and installs it on the Control Hub. That takes about a minute. For quick changes use [Sloth](#quick-upload-with-sloth-a-few-seconds-instead-of-a-minute) instead.
 4. On the Driver Station, the new OpModes show up in the list. If an OpMode is missing, the build put an older version on: press Run again.
+
+### Quick upload with Sloth (a few seconds instead of a minute)
+
+Sloth sends only the changed TeamCode code to the Control Hub and swaps it in, without reinstalling the whole app. It comes with Pedro's tuning library; `TeamCode/build.gradle` adds its deploy plugin (version 0.3.2).
+
+**Once, to set it up:**
+1. Do one normal install with the green **Run** button (TeamCode), so the robot has the Sloth version of the app.
+2. In Android Studio, open the run box at the top (where it says TeamCode). Edit Configurations, pick **TeamCode**, and under **Before launch** press **+** → **Run Gradle task**. Project `:TeamCode`, task `removeSlothRemote`. Move it to the top of the list and press OK. Now a normal install always clears the old Sloth code first, so it can't hide the new install.
+3. If the Control Hub has any OnBotJava files or External Libraries, delete them (Program and Manage page on the Driver Station or the hub's web page). Sloth 0.3.2 crashes if they are there.
+
+**Every time after that:**
+- Pick **Sloth Deploy** in the run box and press ▶. Stop the OpMode first if one is running: Sloth swaps the code in when the OpMode ends.
+- The new code stays after the robot restarts.
+
+**Use the normal Run (TeamCode) instead when you:**
+- change `build.gradle`, `build.dependencies.gradle` or a library version,
+- change anything outside the `teamcode` folder (FtcRobotController),
+- see something odd after a Sloth deploy (an OpMode missing, an old version running). **Remove Sloth** in the run box clears Sloth's code from the robot by hand.
+
+Checked here: the build makes the `deploySloth` and `removeSlothRemote` tasks and both builds work. Not tried on the robot yet.
 
 ### Sending your changes to GitHub (commit and push)
 

@@ -20,6 +20,8 @@ The robot weighs about 25 lb.
 JAVA_HOME="C:\Program Files\Android\Android Studio\jbr" ./gradlew.bat :TeamCode:compileDebugJavaWithJavac
 ```
 
+Sloth hot reload (Dairy Foundation): `dev.frozenmilk.sinister:Sloth:0.3.2` (also pulled in by Pedro's tuning library) and the `Load` 0.3.2 plugin in `TeamCode/build.gradle`; shared Android Studio run configurations in `.run/` (Sloth Deploy = `:TeamCode:deploySloth`, Remove Sloth = `:TeamCode:removeSlothRemote`). Only `org.firstinspires.ftc.teamcode` reloads; Gradle or library changes need a normal install. Builds checked, not yet run on the robot.
+
 There are no unit tests in the repo. Shot code is checked with small desktop `main()` programs compiled against `TeamCode/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes`, the Pedro core jar and the RobotCore `classes.jar` from the Gradle cache.
 
 ## Shooting: how it fits together
