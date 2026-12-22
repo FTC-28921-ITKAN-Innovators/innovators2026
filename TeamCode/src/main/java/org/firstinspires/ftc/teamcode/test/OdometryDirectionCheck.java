@@ -23,6 +23,10 @@ import java.util.Locale;
  *   left    = the side opposite the shooter
  *   turn    = counterclockwise, seen from above
  *
+ * Then it SPINS half a turn left on the spot. If the pod offsets are right, x and y hardly move.
+ * If they move, the turret aim drifts whenever the robot turns: the screen then gives the pod
+ * offsets to put in pedro/Constants.java (same math as Pedro's Pinpoint Tuner offsets step).
+ *
  * Needs about 1 metre of clear floor on the robot's front and left. Press A for each move.
  * Hold B or press STOP to stop. Nothing is changed in the code: it only tells you what to change.
  */
@@ -77,6 +81,9 @@ public class OdometryDirectionCheck extends LinearOpMode {
                 results.add(String.format(Locale.US, "TURN: heading %.0f deg (went DOWN). WRONG: tell Claude "
                         + "(Pinpoint upside down?). First check the robot really turned counterclockwise.", d[2]));
             }
+
+            waitForA("Press A: the robot SPINS half a turn left on the spot (clear 1 m all round)");
+            spinCheck();
             status = "DONE. Send Claude a photo of this screen.";
         } catch (RuntimeException e) {
             status = "STOPPED: " + e.getMessage();
@@ -89,6 +96,64 @@ public class OdometryDirectionCheck extends LinearOpMode {
             show();
             sleep(100);
         }
+    }
+
+    /**
+     * Spins about 180 degrees counterclockwise on the spot. A wrong pod offset makes x and y move
+     * while the robot only turns: the centre seems to move by (I - R(turn)) * m, where m comes from
+     * the offset error. Pedro's Pinpoint Tuner uses the same idea (with 180 deg: offsets = -move / 2).
+     */
+    private void spinCheck() {
+        status = "Spinning half a turn left";
+        Pose start = follower.pose();
+        double last = start.heading();
+        double turned = 0.0;
+        double t0 = clock.seconds();
+        while (turned < 179.0) {
+            if (clock.seconds() - t0 > 10.0) throw new RuntimeException("spin took over 10 s: is the robot stuck?");
+            double remaining = 180.0 - turned;
+            step(0.0, 0.0, remaining > 40.0 ? 0.35 : 0.15);
+            double h = follower.pose().heading();
+            double d = Math.toDegrees(h - last);
+            while (d > 180.0) d -= 360.0;
+            while (d < -180.0) d += 360.0;
+            turned += d;
+            last = h;
+        }
+        t0 = clock.seconds();
+        while (clock.seconds() - t0 < 1.0) {
+            step(0.0, 0.0, 0.0);
+            double h = follower.pose().heading();
+            double d = Math.toDegrees(h - last);
+            while (d > 180.0) d -= 360.0;
+            while (d < -180.0) d += 360.0;
+            turned += d;
+            last = h;
+        }
+        Pose end = follower.pose();
+        double dx = end.x() - start.x(), dy = end.y() - start.y();
+        double h = start.heading();
+        double fwd = dx * Math.cos(h) + dy * Math.sin(h);     // in the robot's frame at the start
+        double lft = -dx * Math.sin(h) + dy * Math.cos(h);
+        double moved = Math.hypot(fwd, lft);
+        results.add(String.format(Locale.US, "SPIN: turned %.0f deg, centre seemed to move %.1f in (forward %.1f, left %.1f)",
+                turned, moved, fwd, lft));
+        if (moved < 1.0) {
+            results.add("SPIN: OK, the pod offsets are right.");
+            return;
+        }
+        double th = Math.toRadians(turned);
+        double a = 1.0 - Math.cos(th), b = Math.sin(th);
+        double det = a * a + b * b;
+        double mx = (a * fwd - b * lft) / det;   // (I - R)^-1 * move
+        double my = (b * fwd + a * lft) / det;
+        double oldX = Constants.localizerConfig.xPodOffset.get();   // mm
+        double oldY = Constants.localizerConfig.yPodOffset.get();
+        double newX = oldX - 25.4 * my;
+        double newY = oldY - 25.4 * mx;
+        results.add(String.format(Locale.US, "SPIN: pod offsets look WRONG. Try xPodOffset %.1f mm (now %.1f), yPodOffset %.1f mm (now %.1f).",
+                newX, oldX, newY, oldY));
+        results.add("   Send Claude this photo. Run it twice: the numbers should come out about the same.");
     }
 
     /** "OK" or which setting to flip, from how far the robot moved the way it was driven. */
