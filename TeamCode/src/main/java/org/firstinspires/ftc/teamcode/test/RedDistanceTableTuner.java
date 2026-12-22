@@ -7,7 +7,7 @@ import org.firstinspires.ftc.teamcode.teleop.BaseTeleOp;
 
 /**
  * Fills in shooting/DistanceTable.java. It is the red turret TeleOp (robot centric) with one change:
- * X saves the speed at the distance the robot is at. Park, hold right trigger, D-pad until shots
+ * X saves the speed at the distance the robot is at. Park, hold right bumper, D-pad until shots
  * go in, press X. Then copy the two lines on the screen into DistanceTable.java.
  */
 @TeleOp(name = "Distance Table Tuner (Red)", group = "Test")

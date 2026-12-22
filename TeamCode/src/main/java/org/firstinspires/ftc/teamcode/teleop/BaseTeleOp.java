@@ -6,6 +6,7 @@ import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.FieldConstants;
@@ -18,35 +19,38 @@ import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.HeadingAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.PowerMonitor;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.TurretLock;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Shared TeleOp. The four Blue/Red, Field/Robot Centric TeleOps only pick the alliance and
  * the drive style; everything else is identical. The driver (gamepad 1) runs everything; the operator
  * (gamepad 2) can also adjust the turret aim.
  *
- * Gamepad 1
+ * Gamepad 1 (the main buttons are the same as Simple TeleOp's)
  *   Left stick          drive / strafe
  *   Right stick X       turn
- *   Left trigger        intake (hold)
- *   Left bumper         outtake (hold)
- *   Right bumper        flower mech: switch position
- *   Right trigger       SHOOT (hold): spins up the flywheel, opens the blocker and
+ *   Right trigger       intake (hold)
+ *   Left trigger        outtake (hold)
+ *   Right bumper        SHOOT (hold): spins up the flywheel, opens the blocker and
  *                       feeds only when the shot can go in: the flywheel's actual speed is
  *                       inside the band that scores from here, and the turret is on target.
  *                       If the speed leaves that band (too slow after a shot, or too fast),
  *                       or the shot isn't possible (too close to the HIVE, too far, moving
  *                       in a way that can't score), feeding stops and the blocker closes.
- *   A                   flywheel on/off (it starts on; it only spins while shooting, no idle)
- *   D-pad up / down     turret TeleOps: speed +/- 25 ticks/s on top of the fixed speed
+ *   Left bumper (L1)    RAMP UP (hold): the flywheel spins to the shoot speed, blocker shut,
+ *                       no feeding, so the shot is ready when the right bumper is pressed
+ *   Y                   flower mech up / down
+ *   A                   RESTART the flywheel (after it shut itself off), no robot restart needed
+ *   D-pad up / down     shoot speed +/- 50 ticks/s on top of the fixed speed
  *                       (Flywheel.FIXED_TICKS_PER_SEC; DistanceTable if USE_DISTANCE_TABLE)
- *                       (no-turret TeleOps: +/- 100 RPM, ignored while bang-bang)
  *   B                   reset the speed adjustment to 0
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
- *   Y                   clear a turret fault
+ *   Back (Share)        clear a turret fault
  *   Left stick button   precision driving (hold to slow down)
  *   Right stick button  HOLD 1 s: re-zero turret (turret must be straight, out the right side)
  *   X                   auto-hold on/off
@@ -67,11 +71,11 @@ import java.util.List;
  * NO-TURRET versions (fixedShooter() = true, for when the turret encoder isn't fitted):
  * the turret servos only hold the turret still, straight out the right side (HeadingAim.SHOOTER_FACING_DEG),
  * and the whole robot turns to aim instead. Buttons that change:
- *   Right trigger       SHOOT (hold): also turns the robot so the shooter faces the goal
+ *   Right bumper        SHOOT (hold): also turns the robot so the shooter faces the goal
  *                       (the right stick's turning is ignored meanwhile); feeds only when
  *                       the robot is aimed, as well as the speed and shot checks above
  *   D-pad left / right  aim 2 degrees left / right
- *   Y                   auto-aim on/off (off: you turn the robot yourself; it still only
+ *   Back (Share)        auto-aim on/off (off: you turn the robot yourself; it still only
  *                       feeds once the robot is aimed)
  *   Right stick button  nothing (no turret to re-zero)
  *   Gamepad 2 bumpers   aim 0.5 degrees left / right
@@ -105,9 +109,15 @@ public abstract class BaseTeleOp extends OpMode {
     private Blocker blocker;
     private Flower flower;
     private ShotCalculator shotCalculator;
+    // The same screen info as Simple TeleOp
+    private PowerMonitor power;                 // where the battery's power goes (bottom of the screen)
+    private VoltageSensor battery;
+    private double minVolts = Double.NaN;       // lowest battery voltage seen this run (brownout check)
+    private int flywheelFaults = 0;             // how many times the flywheel shut itself off this run
+    private int yPresses = 0;                   // Y presses seen (for checking the controller)
 
-    /** Turret TeleOps: D-pad up / down change the table speed by this much (ticks/s). */
-    private static final double TICKS_STEP = 25.0;
+    /** D-pad up / down change the shoot speed by this much (ticks/s), the same as Simple TeleOp. */
+    private static final double TICKS_STEP = 50.0;
     private double ticksTrim = 0.0;
     private boolean saveRow = false;   // Distance Table Tuner: X was pressed
 
@@ -182,6 +192,21 @@ public abstract class BaseTeleOp extends OpMode {
         return !fixedShooter() && !simpleShoot();
     }
 
+    /** The D-pad changes the speed in ticks/s (every TeleOp while bang-bang, like Simple TeleOp). */
+    private boolean ticksSpeed() {
+        return distanceSpeed() || Flywheel.CONTROL == Flywheel.Control.BANG_BANG;
+    }
+
+    /** Right bumper: shoot (the same button as Simple TeleOp). */
+    private boolean shootHeld() {
+        return gamepad1.right_bumper;
+    }
+
+    /** Left bumper (L1): spin up only, blocker shut, no feeding. */
+    private boolean rampHeld() {
+        return gamepad1.left_bumper && !shootHeld();
+    }
+
     /** Flywheel speed before the D-pad: DistanceTable, or the fixed speed while the table is off. */
     private double baseTicks(double distanceIn) {
         return USE_DISTANCE_TABLE || tableTuner() ? DistanceTable.ticksFor(distanceIn) : Flywheel.FIXED_TICKS_PER_SEC;
@@ -202,6 +227,8 @@ public abstract class BaseTeleOp extends OpMode {
         blocker = new Blocker(hardwareMap);
         flower = new Flower(hardwareMap);
         shotCalculator = new ShotCalculator();   // reads the generated ShotTable, no physics
+        power = new PowerMonitor(hardwareMap);
+        battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
 
         if (fixedShooter()) {
             turretLock = new TurretLock(hardwareMap);   // never touches the turret encoder
@@ -239,6 +266,7 @@ public abstract class BaseTeleOp extends OpMode {
         blocker.start();
         flower.start();
         flywheel.setEnabled(true);   // on, but it only spins while shooting (no idle in TeleOp)
+        power.reset();
 
         // Pose from autonomous if one just ran, otherwise the alliance's start spot
         Pose allianceStart = FieldConstants.startFor(OpModeStorage.alliance);
@@ -268,7 +296,7 @@ public abstract class BaseTeleOp extends OpMode {
             pose = follower.pose();
             shot = shotCalculator.solve(pose, goal);
             aimErrorDeg = HeadingAim.errorDeg(pose, shot.aimPoint, aimTrimDeg);
-            boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
+            boolean shooting = shootHeld();
             aimingNow = !simpleShoot() && shooting && autoAim && !Double.isNaN(aimErrorDeg);
             drive(aimingNow
                     ? HeadingAim.turnPower(aimErrorDeg, Math.toDegrees(follower.velocity().omega),
@@ -292,6 +320,8 @@ public abstract class BaseTeleOp extends OpMode {
         saveRow = false;
         if (distanceSpeed() && Double.isFinite(shot.distanceIn)) {
             flywheel.setBangTarget(baseTicks(shot.distanceIn) + ticksTrim);
+        } else if (!distanceSpeed() && ticksSpeed()) {
+            flywheel.setBangTarget(Flywheel.FIXED_TICKS_PER_SEC + ticksTrim);   // no-turret / simple shoot
         }
         runShooterAndIntake(shot);
         rumbleWhenReady(shot);
@@ -314,22 +344,27 @@ public abstract class BaseTeleOp extends OpMode {
             gamepad1.rumble(RUMBLE_MS);
         }
 
-        // Flywheel
-        if (gamepad1.aWasPressed()) flywheel.toggle();
+        // Flywheel. A: full restart (motor port on, encoder zeroed, fault cleared), like Simple TeleOp
+        if (gamepad1.aWasPressed()) { flywheel.reset(); gamepad1.rumble(RUMBLE_MS); }
         if (gamepad1.dpadUpWasPressed()) {
-            if (distanceSpeed()) ticksTrim += TICKS_STEP; else flywheel.increaseRpm();
+            if (ticksSpeed()) ticksTrim += TICKS_STEP; else flywheel.increaseRpm();
         }
         if (gamepad1.dpadDownWasPressed()) {
-            if (distanceSpeed()) ticksTrim -= TICKS_STEP; else flywheel.decreaseRpm();
+            if (ticksSpeed()) ticksTrim -= TICKS_STEP; else flywheel.decreaseRpm();
         }
         if (gamepad1.bWasPressed()) { flywheel.resetRpmOffset(); ticksTrim = 0.0; }
 
-        // Flower mech
-        if (gamepad1.rightBumperWasPressed()) flower.toggle();
+        // Flower mech: Y, like Simple TeleOp
+        if (gamepad1.yWasPressed()) { flower.toggle(); yPresses++; }
+
+        // Back (Share on a PS controller): both read every loop so one press can't count twice
+        boolean backPressed = gamepad1.backWasPressed();
+        boolean sharePressed = gamepad1.shareWasPressed();
+        boolean back = backPressed || sharePressed;
 
         if (fixedShooter()) {
-            // No turret: Y = auto-aim on/off, D-pad and operator bumpers trim the robot's aim
-            if (gamepad1.yWasPressed()) { autoAim = !autoAim; gamepad1.rumble(RUMBLE_MS); }
+            // No turret: Back = auto-aim on/off, D-pad and operator bumpers trim the robot's aim
+            if (back) { autoAim = !autoAim; gamepad1.rumble(RUMBLE_MS); }
             if (gamepad1.dpadLeftWasPressed()) aimTrimDeg += HeadingAim.TRIM_STEP_DEG;
             if (gamepad1.dpadRightWasPressed()) aimTrimDeg -= HeadingAim.TRIM_STEP_DEG;
             if (gamepad2.leftBumperWasPressed()) aimTrimDeg += HeadingAim.FINE_TRIM_STEP_DEG;
@@ -338,7 +373,7 @@ public abstract class BaseTeleOp extends OpMode {
         }
 
         // Turret
-        if (gamepad1.yWasPressed()) { turret.clearFault(); gamepad1.rumble(RUMBLE_MS); }
+        if (back) { turret.clearFault(); gamepad1.rumble(RUMBLE_MS); }
         if (!gamepad1.right_stick_button) {
             rezeroHeld.reset();
             rezeroDone = false;
@@ -405,18 +440,19 @@ public abstract class BaseTeleOp extends OpMode {
     }
 
     private void runShooterAndIntake(ShotCalculator.Solution shot) {
-        boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;
+        boolean shooting = shootHeld();
+        boolean ramping = rampHeld();
         // A fresh press of shoot also retries after an encoder fault, so the driver doesn't
         // have to know about A. The fault trips again within 2 s if the encoder still reads nothing.
         if (shooting && !wasShooting) flywheel.clearFault();
-        if (shooting) flywheel.setEnabled(true);
+        if (shooting || ramping) flywheel.setEnabled(true);
 
-        // Shooting (and until the blocker has closed behind the last ball): the shot's speed.
-        // Otherwise no idle (the team asked): the flywheel coasts to a stop, saving battery
-        if (shooting || blocker.isOpen()) flywheel.update(simpleShoot() ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
+        // Shooting or ramping up (and until the blocker has closed behind the last ball): the shot's
+        // speed. Otherwise no idle (the team asked): the flywheel coasts to a stop, saving battery
+        if (shooting || ramping || blocker.isOpen()) flywheel.update(simpleShoot() ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
         else flywheel.update(0.0);
         // Tell the driver straight away when the flywheel shuts itself off
-        if (flywheel.encoderFault() && !wasFlywheelFault) gamepad1.rumbleBlips(3);
+        if (flywheel.encoderFault() && !wasFlywheelFault) { gamepad1.rumbleBlips(3); flywheelFaults++; }
         wasFlywheelFault = flywheel.encoderFault();
 
         // Only feed when the shot can actually go in from here: a possible shot, the wheel's
@@ -459,8 +495,8 @@ public abstract class BaseTeleOp extends OpMode {
             intake.stop();
             if (sinceShootReleased.seconds() >= BLOCKER_CLOSE_DELAY_SEC) blocker.close();
         } else {
-            if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.intake();
-            else if (gamepad1.left_bumper) intake.outtake();
+            if (gamepad1.right_trigger > TRIGGER_PRESSED) intake.intake();
+            else if (gamepad1.left_trigger > TRIGGER_PRESSED) intake.outtake();
             else intake.stop();
         }
     }
@@ -470,9 +506,9 @@ public abstract class BaseTeleOp extends OpMode {
         return fixedShooter() ? HeadingAim.onTarget(aimErrorDeg) : turret.onTarget();
     }
 
-    /** Rumble once each time the flywheel gets inside the band that scores while shoot is held. */
+    /** Rumble once each time the flywheel gets inside the band that scores while shoot or ramp is held. */
     private void rumbleWhenReady(ShotCalculator.Solution shot) {
-        boolean shooting = gamepad1.right_trigger > TRIGGER_PRESSED;   // not while just idling
+        boolean shooting = shootHeld() || rampHeld();
         boolean atSpeed = shooting && (simpleShoot() ? flywheel.atSpeed()
                 : shot.valid && flywheel.inWindow(shot.minRpm, shot.maxRpm));
         if (atSpeed && !wasAtSpeed && sinceAtSpeedRumble.seconds() > AT_SPEED_RUMBLE_COOLDOWN_SEC) {
@@ -512,7 +548,7 @@ public abstract class BaseTeleOp extends OpMode {
                 fieldCentric() ? "FIELD-centric" : "robot-centric", autoHold ? "ON" : "off");
         telemetry.addData("Alliance", OpModeStorage.alliance);
         telemetry.addLine();
-        boolean shootHeld = gamepad1.right_trigger > TRIGGER_PRESSED;
+        boolean shootHeld = shootHeld() || rampHeld();
         telemetry.addData("Flywheel", "%s%s  adjust %+.0f  target %.0f / actual %.0f RPM  (%.0f ticks/s)  power %.0f%%%s",
                 flywheel.enabled() ? "ON" : "off", flywheel.enabled() && !shootHeld ? " (idle)" : "",
                 flywheel.rpmOffset(), flywheel.targetRpm(), flywheel.currentRpm(),
@@ -536,13 +572,15 @@ public abstract class BaseTeleOp extends OpMode {
                 OpModeStorage.alliance,
                 aimEnd == FieldConstants.End.HIGH_Y ? "SCORING TABLE side" : "AUDIENCE side");
         telemetry.addData("Intake", intake.state());
-        telemetry.addData("Blocker", blocker.isOpen() ? "OPEN" : "closed");
-        telemetry.addData("Flower", flower.atPositionB() ? "position B" : "position A");
         if (distanceSpeed()) {
             telemetry.addData("Flywheel speed", "%.0f in: %.0f ticks/s (%s %.0f %+.0f)",
                     shot.distanceIn, baseTicks(shot.distanceIn) + ticksTrim,
                     USE_DISTANCE_TABLE ? "table" : "fixed", baseTicks(shot.distanceIn), ticksTrim);
+        } else if (ticksSpeed()) {
+            telemetry.addData("Flywheel speed", "%.0f ticks/s (fixed %.0f %+.0f)",
+                    Flywheel.FIXED_TICKS_PER_SEC + ticksTrim, Flywheel.FIXED_TICKS_PER_SEC, ticksTrim);
         }
+        if (rampHeld()) telemetry.addLine("RAMPING (L1): spinning up, blocker shut");
         if (shot.valid) {
             telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",
                     shot.distanceIn, shot.rpm + flywheel.rpmOffset(), shot.minRpm + flywheel.rpmOffset(),
@@ -553,7 +591,24 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addLine();
         telemetry.addData("Pose", "x %.1f  y %.1f  heading %.1f°",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+        addSimpleTeleOpInfo();
         telemetry.update();
+    }
+
+    /** The same lines as Simple TeleOp shows: battery, flywheel stops and current, servos, power use. */
+    private void addSimpleTeleOpInfo() {
+        double volts = battery == null ? Double.NaN : battery.getVoltage();
+        if (!Double.isNaN(volts) && (Double.isNaN(minVolts) || volts < minVolts)) minVolts = volts;
+        telemetry.addData("Battery", "%.1f V (lowest this run %.1f V)", volts, minVolts);
+        telemetry.addData("Flywheel stops", "%d  (last: %s)", flywheelFaults,
+                flywheel.faultReason().isEmpty() ? "none" : flywheel.faultReason());
+        telemetry.addData("Flywheel power / current", "%.2f / %.1f A", flywheel.power(), flywheel.currentAmps());
+        telemetry.addData("Blocker / flower", String.format(Locale.US, "%s (%.3f) / %s (%.3f)",
+                blocker.isOpen() ? "OPEN" : "closed", blocker.isOpen() ? Blocker.OPEN_POS : Blocker.CLOSED_POS,
+                flower.atPositionB() ? "DOWN" : "up", flower.atPositionB() ? Flower.POSITION_B : Flower.POSITION_A));
+        telemetry.addData("Y button / Y presses", "%s / %d", gamepad1.y ? "HELD" : "not pressed", yPresses);
+        power.update();
+        power.addTelemetry(telemetry);
     }
 
     @Override

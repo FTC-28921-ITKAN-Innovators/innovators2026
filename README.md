@@ -54,25 +54,30 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 
 ### Driver controls (gamepad 1)
 
+The main buttons (intake, shoot, ramp up, flower, A, D-pad up / down) are the **same as Simple TeleOp's**, in every TeleOp.
+
 | Input | Action |
 | --- | --- |
 | Left stick | Drive and strafe |
 | Right stick X | Turn |
-| Right bumper | Switch the flower mech between its two positions |
-| **Left trigger** (hold) | Intake |
-| Left bumper (hold) | Outtake (spit balls out) |
-| **Right trigger** (hold) | **Shoot**: spins the flywheel up from its idle speed to the shot's speed, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
-| A | Flywheel on/off. It starts **on**, but it only spins while you hold shoot: **no idle** (the team asked, to save battery). When you let go it coasts to a stop, so each volley spins up from slow again (about 1.3 s from a stop) |
-| D-pad up / down | Turret TeleOps: flywheel speed +25 / -25 ticks per second on top of the [distance table](#the-distance-table). B resets it |
+| **Right trigger** (hold) | Intake |
+| Left trigger (hold) | Outtake (spit balls out) |
+| **Right bumper** (hold) | **Shoot**: spins the flywheel up to the shot's speed, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
+| Left bumper / L1 (hold) | **Ramp up:** the flywheel spins to the shoot speed with the blocker shut and no feeding, so the shot is ready when you press the right bumper. The intake triggers still work |
+| Y | Flower mech up / down |
+| A | **Restart the flywheel** if it shut itself off (telemetry shows "FLYWHEEL OFF"). No robot restart needed. The flywheel only spins while you hold shoot or ramp up: **no idle** (the team asked, to save battery). When you let go it coasts to a stop, so each volley spins up from slow again (about 1.3 s from a stop) |
+| D-pad up / down | Flywheel speed +50 / -50 ticks per second on top of the fixed 1400 (or the [distance table](#the-distance-table) when it's on). B resets it |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
-| Y | Clear a turret fault |
+| Back (Share on a PS pad) | Clear a turret fault |
 | Right stick button (hold 1 s) | Re-zero the turret (point it straight, out the right side, first) |
 | Left stick button (hold) | Precision driving (slow) |
 | X | Auto-hold on/off (holds the robot's position when the sticks are released) |
 | **Options** (Start on an Xbox-style pad) | **Reset the heading.** Point the robot's **front** straight down the field (away from your drivers), then press. See below |
 
-The driver's controller **rumbles** when the flywheel reaches the shot's speed while you hold shoot.
+The driver's controller **rumbles** when the flywheel reaches the shot's speed while you hold shoot or ramp up.
+
+**Screen:** the bottom of the Driver Station shows the same info as Simple TeleOp: battery (and its lowest this run), how many times the flywheel stopped itself and why, flywheel power and current, blocker and flower positions, Y presses, and [where the power goes](#simple-teleop-drive-intake-shooter-flower).
 
 **If the flywheel won't spin (or spins for 2 seconds, then stops):** it shut itself off for safety. Its encoder read about 0 RPM, or read backwards, so the speed control would have pushed full power forever. The controller gives 3 short buzzes and telemetry shows `!! FLYWHEEL OFF`. Check that the flywheel's **encoder cable** is plugged into **Expansion Hub encoder port 2** (the small 4-pin socket next to motor port 2), then press shoot again (or A) to retry.
 
@@ -127,9 +132,9 @@ It uses the same positions as every other TeleOp and auto, from `Flower.java` (u
 
 The easiest way to shoot while the shooting isn't tuned yet. There are four: **Blue Field Centric (simple shoot)**, **Blue Robot Centric (simple shoot)**, **Red Field Centric (simple shoot)** and **Red Robot Centric (simple shoot)**. All the other TeleOps are unchanged.
 
-- **Hold right trigger:** the flywheel spins to a fixed **3000 RPM** (`SIMPLE_SHOOT_RPM` in `subsystems/Flywheel.java`). It starts feeding once the wheel is within 100 RPM of that, and pauses if a ball knocks it more than 200 RPM off. Distance doesn't matter: there's no shot table.
+- **Hold the right bumper:** the flywheel spins to a fixed **3000 RPM** (`SIMPLE_SHOOT_RPM` in `subsystems/Flywheel.java`). It starts feeding once the wheel is within 100 RPM of that, and pauses if a ball knocks it more than 200 RPM off. Distance doesn't matter: there's no shot table.
 - **You aim by driving.** The robot never turns itself, and the turret servos just hold the turret still (like the no-turret TeleOps), so no turret encoder is needed. Point the turret straight (out the right side) before INIT.
-- **D-pad up / down** still changes the speed by 100 RPM per press, and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
+- **D-pad up / down** changes the speed by 50 ticks/s per press (on top of the fixed 1400, `Flywheel.FIXED_TICKS_PER_SEC`, which bang-bang uses instead of the 3000 RPM), and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
 - Telemetry shows `SIMPLE SHOOT` and `AT SPEED` when the wheel is at the fixed speed.
 
 ### No-turret TeleOps (turret encoder not fitted)
@@ -138,8 +143,8 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 - **The turret stays still.** Its 4 servos get the "stop" signal from INIT on, so they resist turning instead of spinning freely (with no signal they'd turn freely). How firmly depends on the servos, so check by hand. The turret encoder isn't used at all, so it can stay unplugged. Point the turret **straight** (out the right side, the way the autos start) before INIT.
 - **The code can't push the turret back if it gets knocked.** Without the encoder it can't see where the turret is. For matches, also lock it with a pin or a zip tie.
-- **The robot turns to aim.** While you hold **right trigger** (shoot), the robot turns so its right side (the shooter, with the turret held straight) faces the goal, leading it when you drive. You keep driving with the left stick; the right stick's turning is ignored until you let go. It feeds only when the robot is within 2° of the aim, the flywheel is in the scoring band and the shot is possible: the same checks as with the turret.
-- **Buttons that change:** D-pad left / right moves the aim 2° per press, the operator's bumpers 0.5°. **Y** switches auto-aim off and on: with it off you turn the robot yourself, and it still only feeds once the robot is lined up. The right stick button does nothing.
+- **The robot turns to aim.** While you hold the **right bumper** (shoot), the robot turns so its right side (the shooter, with the turret held straight) faces the goal, leading it when you drive. You keep driving with the left stick; the right stick's turning is ignored until you let go. It feeds only when the robot is within 2° of the aim, the flywheel is in the scoring band and the shot is possible: the same checks as with the turret.
+- **Buttons that change:** D-pad left / right moves the aim 2° per press, the operator's bumpers 0.5°. **Back** (Share) switches auto-aim off and on: with it off you turn the robot yourself, and it still only feeds once the robot is lined up. The right stick button does nothing.
 - **Telemetry** shows `Aim` (how far off the robot is, `ON TARGET`, auto-aim on or off) and `Turn rate`.
 - **Tuning** (`subsystems/HeadingAim.java`):
   - First measure `MAX_TURN_DEG_PER_SEC`: spin in place with the right stick fully over and read `Turn rate`. The code guesses 300°/s.
@@ -162,17 +167,17 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 - **Why the drive feedforward matters:** in a desktop simulation (with the older power-based control), driving past the goal at 30–60 in/s, 31–72 in away, the turret trailed by up to 8° without it. It must be within 2° to shoot, so up close it hardly ever shot on the move. With it, the turret stayed within about 1° the whole way. A second simulation used the real `ShotCalculator` with its lead: at 43 in and 60 in/s the turret stayed within 1° (on target 100% of the time), against 4.3° (64%) with the first version of this feedforward, which ignored the lead's change and let D fight it.
 - It turns 450° in all, measured from straight (out the right side, where it starts in auto): **90° clockwise and 360° counterclockwise**. The Auto Tuner found the stops at 85° and 377°, so the code stops it 25° inside each end (`MIN_ANGLE` −60, `MAX_ANGLE` 352). From the robot's front that's −150° to +262°: more than a full turn, so for directions behind the robot (about 190° to 260°) it can go either way and picks the nearer one. When the goal leaves that overlap by 10° (`WRAP_HYSTERESIS_DEG`), the turret wraps back around the other way (a full turn takes at least 0.75 s); until then it waits at the limit and doesn't shoot, so it can't swing back and forth when the goal is right behind the robot. With the old 360° range it happened twice in both autos (into the LOADING ZONE, and on the way to park), never while shooting; with 450° there may be fewer wraps. Not run on the robot yet.
 - **Safety stop:** it stops itself and shows a warning on the Driver Station if:
-  - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Y** to retry.
+  - it pushes without moving, because the encoder is unplugged or the turret is jammed. Press **Back** (Share) to retry.
   - it ends up far past its limits, which usually means `ENCODER_SIGN` or `SERVO_DIRECTION` is wrong. Fix that, point the turret straight (out the right side) and hold the right stick button for 1 s.
 
 ### The distance table
 
-**The table is OFF for now** (`BaseTeleOp.USE_DISTANCE_TABLE = false`, the team asked, because its numbers aren't measured yet): the four turret TeleOps shoot at one fixed speed, 1400 ticks/s (`Flywheel.FIXED_TICKS_PER_SEC`), and the D-pad adds or takes 25 ticks/s. With it on (`true`), they pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The Distance Table Tuner always uses the table. The autos use one speed (1400).
+**The table is OFF for now** (`BaseTeleOp.USE_DISTANCE_TABLE = false`, the team asked, because its numbers aren't measured yet): the four turret TeleOps shoot at one fixed speed, 1400 ticks/s (`Flywheel.FIXED_TICKS_PER_SEC`), and the D-pad adds or takes 50 ticks/s. With it on (`true`), they pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The Distance Table Tuner always uses the table. The autos use one speed (1400).
 
 **The numbers in it are guesses until you measure them.** Run **Distance Table Tuner (Blue)** or **(Red)** in the *Test* group. It drives and aims like the turret TeleOp.
 
 1. Start the robot on the auto start spot, so it knows where it is.
-2. Park. Hold right trigger and press D-pad up / down until shots go in.
+2. Park. Hold the right bumper and press D-pad up / down until shots go in.
 3. Press **X** to save. It replaces any row within 5 in. (B undoes a change you haven't saved.)
 4. Repeat every 12 in or so.
 5. Copy the two lines on the screen into `DistanceTable.java`. They're lost when the robot is powered off or new code is installed.
@@ -602,7 +607,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 **1. Wiring and directions**
 - [ ] Driver Station config names match the table above.
 - [ ] Drive motors: each wheel spins forward when the robot drives forward (`pedro/Constants.java`).
-- [ ] Intake motors pull balls in on the left trigger (`subsystems/Intake.java`).
+- [ ] Intake motors pull balls in on the right trigger (`subsystems/Intake.java`).
 - [x] Turret `SERVO_DIRECTION`: `REVERSE` (FORWARD turned it the wrong way). Positive power must turn the turret **left** (counterclockwise from above). Real stops: 90° clockwise, 360° counterclockwise (team measured). `MIN_ANGLE` −60 / `MAX_ANGLE` +352 keep 25° inside the stops the Auto Tuner found (85° / 377°).
 - [ ] Turret `ENCODER_SIGN` and limits: INIT a turret TeleOp with the turret straight (out the right side). The servos stay off until Start, so turn the turret by hand and watch the angle on the *Turret encoder* line: it must go **up** when you turn it left (counterclockwise). If it goes down, set `ENCODER_SIGN` to `-1`. Then check the limits: about **−90** at the clockwise end, about **+360** at the counterclockwise end.
 - [x] Flywheel `DIRECTION`: `FORWARD` (REVERSE then spun the wheel the wrong way). Check it shoots the right way.
