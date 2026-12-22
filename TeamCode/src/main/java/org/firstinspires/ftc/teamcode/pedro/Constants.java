@@ -62,8 +62,9 @@ public class Constants {
                 // Robot v9-solar: pod directions and offsets, in millimetres (goBILDA convention).
                 // Check on the robot (README checklist) that the sign and directions are right.
                 c.offsetUnits.set(DistanceUnit.MM);
-                c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-                c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+                // Both REVERSED: on the robot (push test, Dec 2026) x and y both counted the wrong way.
+                c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+                c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
                 c.xPodOffset.set(142.25);   // forward (X) pod: 142.25 mm to the SIDE of centre, left = +
                 c.yPodOffset.set(0.0);      // strafe (Y) pod: 0 mm forward of centre, forward = +
             }
