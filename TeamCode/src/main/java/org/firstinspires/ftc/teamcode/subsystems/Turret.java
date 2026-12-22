@@ -48,9 +48,11 @@ public class Turret {
     public static double SERVO_GEAR_TEETH = 28.0;
     public static double SERVO_FREE_RPM = 161.0;            // SWYFT CR servo, "Speed" version
 
-    /** Encoder ticks per turret degree: 8192 * 56/26 / 360 = about 49. */
-    public static double TICKS_PER_DEGREE =
-            ENCODER_TICKS_PER_REV * (TURRET_TEETH / ENCODER_GEAR_TEETH) / 360.0;
+    /**
+     * Encoder ticks per turret degree. The gears say 8192 * 56/26 / 360 = 49.01; one full turn on the
+     * robot (Turret Limits, Dec 2026, tape marks) measured 48.17, 1.7% less. Using the measured one.
+     */
+    public static double TICKS_PER_DEGREE = 48.17;
     /** Turret top speed at full servo power: 161 RPM * 28/56 = about 483 deg/s. Only the stall check uses it. */
     public static double MAX_DEG_PER_SEC =
             SERVO_FREE_RPM * (SERVO_GEAR_TEETH / TURRET_TEETH) * 360.0 / 60.0;
@@ -81,14 +83,14 @@ public class Turret {
 
     // ---- Limits, measured from STRAIGHT (out the robot's right side). The Turret Auto Tuner found
     // the hard stops 277 degrees clockwise and 195 counterclockwise of straight (472 in all, Dec 2026,
-    // turret zeroed out the real right side). The team set these with the Turret Limits OpMode
-    // (Dec 2026): -232 (45 inside the clockwise stop) and 179 (16 inside the counterclockwise one).
-    // A limits file saved by that OpMode wins over these. From the robot's front that's -322 to +89:
-    // more than a full turn (411), so every direction can be reached; for directions about 38 to 89
+    // turret zeroed out the real right side, old 49.01 scale). The team set these with the Turret
+    // Limits OpMode (Dec 2026), in the measured 48.17 scale: -236 and 180 (the team asked for 180).
+    // A limits file saved by that OpMode wins over these. From the robot's front that's -326 to +90:
+    // more than a full turn (416), so every direction can be reached; for directions about 34 to 90
     // degrees left of the front the turret can go either way and picks the nearer one; it only wraps
     // when the goal leaves that overlap. ----
-    public static double MIN_ANGLE = -232.0;
-    public static double MAX_ANGLE = 179.0;
+    public static double MIN_ANGLE = -236.0;
+    public static double MAX_ANGLE = 180.0;
     /**
      * At the wrap point the turret holds at the limit (not on target, so no shot) until the goal is
      * this far past it, then swings round. Stops it swinging a full turn back and forth when the
