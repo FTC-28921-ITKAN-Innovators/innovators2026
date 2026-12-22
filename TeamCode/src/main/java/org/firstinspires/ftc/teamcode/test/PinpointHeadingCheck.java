@@ -33,6 +33,8 @@ public class PinpointHeadingCheck extends LinearOpMode {
     private static final double MAX_POWER = 0.5;
     private static final double MIN_POWER = 0.12;
     private static final double SLOW_DOWN_DEG = 120.0;   // starts slowing this far from the end
+    /** In this drive a POSITIVE turn power spins CLOCKWISE (TeleOp: right stick right = +turn), so left = negative. */
+    private static final double TURN_LEFT = -1.0;
 
     private Follower follower;
     private final ElapsedTime clock = new ElapsedTime();
@@ -110,7 +112,8 @@ public class PinpointHeadingCheck extends LinearOpMode {
             double remaining = goal - done;
             if (remaining <= 0.5) break;
             double power = MIN_POWER + (MAX_POWER - MIN_POWER) * Math.min(1.0, remaining / SLOW_DOWN_DEG);
-            step(dir * power);
+            if (done < -90.0) throw new RuntimeException("heading went the WRONG way while spinning: tell Claude");
+            step(TURN_LEFT * dir * power);
         }
         double t0 = clock.seconds();
         while (clock.seconds() - t0 < 2.0) step(0.0);   // let it settle
