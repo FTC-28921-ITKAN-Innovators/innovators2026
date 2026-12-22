@@ -34,6 +34,8 @@ import java.util.Locale;
 public class OdometryDirectionCheck extends LinearOpMode {
 
     private static final double POWER = 0.3;
+    /** In this drive a POSITIVE turn power spins CLOCKWISE (TeleOp: right stick right = +turn), so left = negative. */
+    private static final double TURN_LEFT = -1.0;
     private static final double MOVE_SEC = 0.8;
     private static final double SETTLE_SEC = 0.7;
     /** A move smaller than this (inches or degrees) is "didn't move", not a direction. */
@@ -72,7 +74,7 @@ public class OdometryDirectionCheck extends LinearOpMode {
             results.add(crossTalk("left", d[0]));
 
             waitForA("Press A: the robot TURNS LEFT (counterclockwise)");
-            d = move(0.0, 0.0, POWER, "Turning left");
+            d = move(0.0, 0.0, TURN_LEFT * POWER, "Turning left");
             if (Math.abs(d[2]) < MIN_MOVE) {
                 results.add(String.format(Locale.US, "TURN: heading changed only %.1f deg. Didn't turn? Try again.", d[2]));
             } else if (d[2] > 0) {
@@ -112,13 +114,14 @@ public class OdometryDirectionCheck extends LinearOpMode {
         while (turned < 179.0) {
             if (clock.seconds() - t0 > 10.0) throw new RuntimeException("spin took over 10 s: is the robot stuck?");
             double remaining = 180.0 - turned;
-            step(0.0, 0.0, remaining > 40.0 ? 0.35 : 0.15);
+            step(0.0, 0.0, TURN_LEFT * (remaining > 40.0 ? 0.35 : 0.15));
             double h = follower.pose().heading();
             double d = Math.toDegrees(h - last);
             while (d > 180.0) d -= 360.0;
             while (d < -180.0) d += 360.0;
             turned += d;
             last = h;
+            if (turned < -30.0) throw new RuntimeException("heading went DOWN while spinning left: did the robot spin clockwise? Tell Claude");
         }
         t0 = clock.seconds();
         while (clock.seconds() - t0 < 1.0) {
@@ -204,7 +207,7 @@ public class OdometryDirectionCheck extends LinearOpMode {
     private void step(double forward, double left, double turn) {
         if (isStopRequested()) throw new RuntimeException("STOP pressed");
         if (gamepad1.b) throw new RuntimeException("B held");
-        follower.manual(new DrivePowers(forward, left, turn));   // Pedro: +strafe = left, +turn = counterclockwise
+        follower.manual(new DrivePowers(forward, left, turn));   // +strafe = left (TeleOp: -left_stick_x), +turn = clockwise
         follower.update();
         show();
     }
