@@ -66,7 +66,7 @@ The main buttons (intake, shoot, ramp up, flower, A, D-pad up / down) are the **
 | Left bumper / L1 (hold) | **Ramp up:** the flywheel spins to the shoot speed with the blocker shut and no feeding, so the shot is ready when you press the right bumper. The intake triggers still work |
 | Y | Flower mech up / down |
 | A | **Restart the flywheel** if it shut itself off (telemetry shows "FLYWHEEL OFF"). No robot restart needed. The flywheel only spins while you hold shoot or ramp up: **no idle** (the team asked, to save battery). When you let go it coasts to a stop, so each volley spins up from slow again (about 1.3 s from a stop) |
-| D-pad up / down | Flywheel speed +50 / -50 ticks per second on top of the fixed 1400 (or the [distance table](#the-distance-table) when it's on). B resets it |
+| D-pad up / down | Flywheel speed +50 / -50 ticks per second on top of the fixed 1000 (or the [distance table](#the-distance-table) when it's on). B resets it |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |
 | Back (Share on a PS pad) | Clear a turret fault |
@@ -134,7 +134,7 @@ The easiest way to shoot while the shooting isn't tuned yet. There are four: **B
 
 - **Hold the right bumper:** the flywheel spins to a fixed **3000 RPM** (`SIMPLE_SHOOT_RPM` in `subsystems/Flywheel.java`). It starts feeding once the wheel is within 100 RPM of that, and pauses if a ball knocks it more than 200 RPM off. Distance doesn't matter: there's no shot table.
 - **You aim by driving.** The robot never turns itself, and the turret servos just hold the turret still (like the no-turret TeleOps), so no turret encoder is needed. Point the turret straight (out the right side) before INIT.
-- **D-pad up / down** changes the speed by 50 ticks/s per press (on top of the fixed 1400, `Flywheel.FIXED_TICKS_PER_SEC`, which bang-bang uses instead of the 3000 RPM), and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
+- **D-pad up / down** changes the speed by 50 ticks/s per press (on top of the fixed 1000, `Flywheel.FIXED_TICKS_PER_SEC`, which bang-bang uses instead of the 3000 RPM), and **B** resets it. Everything else (drive, intake, flower, Options heading reset) works like the other TeleOps.
 - Telemetry shows `SIMPLE SHOOT` and `AT SPEED` when the wheel is at the fixed speed.
 
 ### No-turret TeleOps (turret encoder not fitted)
@@ -172,7 +172,7 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### The distance table
 
-**The table is OFF for now** (`BaseTeleOp.USE_DISTANCE_TABLE = false`, the team asked, because its numbers aren't measured yet): the four turret TeleOps shoot at one fixed speed, 1400 ticks/s (`Flywheel.FIXED_TICKS_PER_SEC`), and the D-pad adds or takes 50 ticks/s. With it on (`true`), they pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The Distance Table Tuner always uses the table. The autos use one speed (1400).
+**The table is OFF for now** (`BaseTeleOp.USE_DISTANCE_TABLE = false`, the team asked, because its numbers aren't measured yet): the four turret TeleOps shoot at one fixed speed, 1000 ticks/s (`Flywheel.FIXED_TICKS_PER_SEC`), and the D-pad adds or takes 50 ticks/s. With it on (`true`), they pick the flywheel speed from how far the robot is from the CELL, using `shooting/DistanceTable.java`. The Distance Table Tuner always uses the table. The autos use one speed (1000).
 
 **The numbers in it are guesses until you measure them.** Run **Distance Table Tuner (Blue)** or **(Red)** in the *Test* group. It drives and aims like the turret TeleOp.
 
@@ -186,9 +186,9 @@ The robot only shoots from 33 to 110 in.
 
 ### How the flywheel holds its speed
 
-**In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1400 ticks per second** (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **3000 rpm**). The rule is as simple as it gets:
+**In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1000 ticks per second** (the same as Simple TeleOp; it was 1400) (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **2140 rpm**). The rule is as simple as it gets:
 
-- slower than 1400 ticks/s: **full power**;
+- slower than 1000 ticks/s: **full power**;
 - faster: **motor off**, the wheel coasts.
 
 The shot table's speed, the 2500 rpm idle and the D-pad speed adjustment are all ignored. The robot feeds once the wheel is within 100 rpm (`READY_TOLERANCE_RPM`) of 3000 rpm, and stops feeding if it gets more than 200 rpm away. In a laptop simulation at the earlier 1300 ticks/s (4 steel flywheels) it reaches the speed in about 1.4 s, then stays about 0 to 60 rpm above it with 30 ms loops (up to about 160 rpm above with slow 60 ms loops). The motor sounds like it pulses: that is normal for bang-bang. The Flywheel line on the Driver Station shows the speed in rpm and in ticks/s. A still turns the flywheel off and on.
