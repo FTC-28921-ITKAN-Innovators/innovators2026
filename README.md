@@ -435,8 +435,9 @@ Sets how far the turret may turn each way, by hand, can measure the encoder scal
 4. Turn it left as far as it should ever go. Press the **left bumper**. The screen shows a positive number.
 5. Optional, **measure the scale** (do this if the code thinks the turret is further round than it really is):
    1. Put a piece of tape on the turret and one on the frame next to it. Turn the turret right to about −220 on the screen and line the tapes up. Press **B**.
-   2. Turn the turret left exactly **one full turn**, until the tapes line up again. Press **B**. The screen shows the ticks per degree for that turn.
-   3. Turn it right one full turn back to the tapes. Press **B** again. That's a second turn.
+   2. The turret now turns left about 300° **by itself** and stops. Finish the turn with the left stick, slowly, until the tapes line up again. Press **B**. The screen shows the ticks per degree for that turn.
+   3. It then turns back right by itself. Finish with the stick at the tapes and press **B** again. That's a second turn.
+   If it stops early ("stopped moving"), finish with the stick. Moving the stick always takes over.
    4. The two turns should be under 1.5% apart. If they're further apart, the encoder gear is probably slipping: fix the gear mesh first. X forgets the turns.
    The screen also shows how far off the code was (for example "+9.5%, +26° over a 277° turn").
 6. Press **A** to save. If you only set one side, the other keeps its old number. If you measured the scale, it is saved too, and the limits you marked stay at the same real spots.

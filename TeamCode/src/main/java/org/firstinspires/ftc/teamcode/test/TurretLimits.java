@@ -22,9 +22,10 @@ import java.util.Locale;
  *   left stick left / right   turn the turret slowly (right trigger held = faster)
  *   right bumper              this spot is the RIGHT (clockwise) limit
  *   left bumper               this spot is the LEFT (counterclockwise) limit
- *   B                         full turn: press at a tape mark, turn exactly one full turn back to
- *                             the same mark, press again (that also starts the next turn: go back
- *                             the other way and press once more)
+ *   B                         full turn: press at a tape mark. The turret turns about 300 degrees by
+ *                             itself (toward the side with more room), then you finish with the left
+ *                             stick until the tapes line up and press B again. That also starts the
+ *                             next turn, back the other way; press B once more at the tape.
  *   X                         forget the full turns
  *   A                         save the limits (and the scale, if there are full turns)
  * While this runs the old limits are off, so you can reach further. Watch the wires.
@@ -38,6 +39,8 @@ public class TurretLimits extends LinearOpMode {
     private static final double FAST_POWER = 0.20;
     private static final double OPEN_DEG = 450.0;          // limits while moving by hand
     private static final double MAX_SPREAD_PERCENT = 1.5;  // full turns must agree this well to save
+    private static final double AUTO_TURN_DEG = 300.0;     // B turns the turret this far by itself (by the code's count)
+    private static final double AUTO_STALL_SEC = 1.5;      // ... and stops if it moves under 3 deg in this long
 
     /** Counts from zero, signed like the angle (+ = left). */
     private double counts(Turret turret) {
@@ -77,6 +80,8 @@ public class TurretLimits extends LinearOpMode {
         double turnStart = Double.NaN;
         List<Double> turns = new ArrayList<>();   // ticks per degree, one per full turn
         boolean saved = false;
+        int autoDir = 0;                  // +1 / -1 while B's turn runs by itself, 0 = off
+        double autoFrom = 0.0, checkCounts = 0.0, checkSec = 0.0;
         note = "";
         Turret.MIN_ANGLE = -OPEN_DEG;
         Turret.MAX_ANGLE = OPEN_DEG;
@@ -87,7 +92,31 @@ public class TurretLimits extends LinearOpMode {
             double fromStraight = here / tpdNow;
             double stick = -gamepad1.left_stick_x;   // stick left = turret left (+)
             double power = gamepad1.right_trigger > 0.5 ? FAST_POWER : SLOW_POWER;
-            turret.testPower(Math.abs(stick) > 0.2 ? Math.signum(stick) * power : 0.0);
+            double nowSec = System.nanoTime() * 1e-9;
+            if (Math.abs(stick) > 0.2) {
+                autoDir = 0;   // the stick always wins
+                turret.testPower(Math.signum(stick) * power);
+            } else if (autoDir != 0) {
+                if (Math.abs(here - autoFrom) / tpdNow >= AUTO_TURN_DEG) {
+                    autoDir = 0;
+                    turret.testPower(0.0);
+                    note = "Almost one full turn. Finish with the LEFT STICK until the tapes line up, then press B.";
+                } else if (nowSec - checkSec > AUTO_STALL_SEC) {
+                    if (Math.abs(here - checkCounts) / tpdNow < 3.0) {
+                        autoDir = 0;
+                        turret.testPower(0.0);
+                        note = "The turret stopped moving (a hard stop or the wires?). Finish with the left stick.";
+                    } else {
+                        checkCounts = here;
+                        checkSec = nowSec;
+                        turret.testPower(autoDir * SLOW_POWER);
+                    }
+                } else {
+                    turret.testPower(autoDir * SLOW_POWER);
+                }
+            } else {
+                turret.testPower(0.0);
+            }
 
             if (gamepad1.rightBumperWasPressed()) {
                 if (fromStraight < -5.0) { rightCounts = here; note = ""; }
@@ -100,7 +129,7 @@ public class TurretLimits extends LinearOpMode {
 
             if (gamepad1.bWasPressed()) {
                 if (Double.isNaN(turnStart)) {
-                    note = "Turn started. Turn exactly ONE full turn back to the tape, then press B.";
+                    note = "Turn started: the turret turns most of the way by itself.";
                 } else {
                     double tpd = Turret.ticksPerDegreeFromTurn(here - turnStart);
                     if (Double.isNaN(tpd)) {
@@ -108,15 +137,22 @@ public class TurretLimits extends LinearOpMode {
                                 Math.abs(here - turnStart) / tpdNow);
                     } else {
                         turns.add(tpd);
-                        note = String.format(Locale.US, "Turn %d: %.2f ticks/deg. Press B again after a full turn the other way.",
+                        note = String.format(Locale.US, "Turn %d: %.2f ticks/deg. Now turning back the other way by itself.",
                                 turns.size(), tpd);
                     }
                 }
                 turnStart = here;   // the end of one turn is the start of the next
+                // Turn most of the way by itself, toward the side with more room (from the right
+                // side go left, from the left side go right); the driver finishes with the stick.
+                autoDir = fromStraight < 0 ? 1 : -1;
+                autoFrom = here;
+                checkCounts = here;
+                checkSec = nowSec;
             }
             if (gamepad1.xWasPressed()) {
                 turns.clear();
                 turnStart = Double.NaN;
+                autoDir = 0;
                 note = "Full turns forgotten.";
             }
 
@@ -158,7 +194,8 @@ public class TurretLimits extends LinearOpMode {
             telemetry.addLine("");
             telemetry.addData("Scale in use", "%.2f ticks/deg", tpdNow);
             if (turns.isEmpty()) {
-                telemetry.addData("Full turns", Double.isNaN(turnStart) ? "none (B at a tape mark to start)" : "turning... B at the mark");
+                telemetry.addData("Full turns", Double.isNaN(turnStart) ? "none (B at a tape mark to start)"
+                        : autoDir != 0 ? "turning by itself..." : "finish with the left stick, B at the tape mark");
             } else {
                 StringBuilder list = new StringBuilder();
                 for (double t : turns) list.append(String.format(Locale.US, "%.2f  ", t));
