@@ -425,6 +425,16 @@ Send the lines on the screen (or the last "RESULT" line) to Claude.
 
 The `Flywheel` class ignores noisy encoder reads: it keeps the last 7 speed reads and uses the 2nd highest (the encoder drops reads low at high speed) (`Flywheel.FILTER_ENCODER`, on by default), so a bad cable that sometimes reads -1900 or 7300 rpm does not make the wheel pulse or trip "ENCODER LOST". It is a backup, not a fix: fix the cable too. The Auto Tuner's curve step shows the raw readings; its bang-bang step shows the filtered ones.
 
+### Odometry Direction Check
+
+Run this **first** whenever the odometry seems wrong. The robot **drives itself** a short way three times (press A for each), so nobody has to know which end is the front:
+
+1. **Forward** (the end the left stick drives toward in a Robot Centric TeleOp): x must go up.
+2. **Left** (the side opposite the shooter): y must go up.
+3. **Turn left** (counterclockwise from above): heading must go up.
+
+After each move the screen says **OK**, or which setting to flip in `pedro/Constants.java` (`xPodDirection` / `yPodDirection`). Watch the robot too: it must really move forward, then left, then turn counterclockwise. If it moves some other way, the drive motors are set up wrong, not the odometry. Needs about 1 m of clear floor on the robot's front and left. Hold B or press STOP to stop. It changes nothing by itself: send a photo of the screen.
+
 ### Pinpoint Heading Check
 
 The robot spins on the spot by itself, 10 turns left (and 10 right if you press X), and stops when the Pinpoint says the turns are done. Put tape on the floor and line a robot edge up with it first. Needs 1 m of clear floor.
@@ -615,7 +625,7 @@ Every value below is a placeholder until it's checked on the robot. Go roughly i
 **2. Pedro Pathing (AutoTune)**
 - Connect to the robot's Wi-Fi, open `http://192.168.43.1:10158`, and run the tuners. See the [Pedro docs](https://pedropathing.com/docs/pathing/installation).
 - [ ] Mecanum tuner.
-- [ ] Pinpoint pods are set from robot v9-solar in `pedro/Constants.java`: forward pod offset (X) 142.25 mm, strafe pod offset (Y) 0 mm, 34.311 ticks per mm, both pods FORWARD (front = the end stick up drives toward in a Robot Centric TeleOp, opposite the intake; push test with that front still to do). The X offset is how far the forward pod sits to the **side** of the centre (left = +), not forward. **Check them on the robot:** push it forward 48 in and X should read about +48 with Y about 0; push it left and Y should go up; spin it 360° on the spot and X and Y should stay within about 0.5 in. A wrong sign shows up as the position drifting about 16 in every quarter turn. If it fails, run the Pinpoint tuner (pod type **Custom**) and paste its whole block, unit lines included.
+- [ ] Pinpoint pods are set from robot v9-solar in `pedro/Constants.java`: forward pod offset (X) 142.25 mm, strafe pod offset (Y) 0 mm, 34.311 ticks per mm, both pods FORWARD (front = the end stick up drives toward in a Robot Centric TeleOp, opposite the intake). Check them with the [Odometry Direction Check](#odometry-direction-check). The X offset is how far the forward pod sits to the **side** of the centre (left = +), not forward. **Check them on the robot:** push it forward 48 in and X should read about +48 with Y about 0; push it left and Y should go up; spin it 360° on the spot and X and Y should stay within about 0.5 in. A wrong sign shows up as the position drifting about 16 in every quarter turn. If it fails, run the Pinpoint tuner (pod type **Custom**) and paste its whole block, unit lines included.
 - [ ] Foresight tuner (path following, used by auto-hold).
 
 **3. Turret** (`subsystems/Turret.java`)
