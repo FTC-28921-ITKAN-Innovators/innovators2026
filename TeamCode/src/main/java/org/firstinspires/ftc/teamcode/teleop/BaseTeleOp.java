@@ -417,7 +417,7 @@ public abstract class BaseTeleOp extends OpMode {
         // must turn the robot clockwise), so it was flipped back. Check it on the robot.
         double forward = deadzone(-gamepad1.left_stick_y) * scale;
         double strafe = deadzone(-gamepad1.left_stick_x) * scale;
-        double turn = aiming ? aimTurn : deadzone(gamepad1.right_stick_x) * scale * TURN_SCALE;
+        double turn = aiming ? aimTurn : deadzone(-gamepad1.right_stick_x) * scale * TURN_SCALE;
 
         DrivePowers powers = fieldCentric()
                 ? ManualDrive.fieldCentric(forward, strafe, turn, follower.pose().heading() - driverForward)

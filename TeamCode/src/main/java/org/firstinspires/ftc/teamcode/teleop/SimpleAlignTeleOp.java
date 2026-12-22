@@ -140,7 +140,7 @@ public abstract class SimpleAlignTeleOp extends OpMode {
         // Drive. Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated.
         double forward = deadzone(-gamepad1.left_stick_y);
         double strafe = deadzone(-gamepad1.left_stick_x);
-        double turn = deadzone(gamepad1.right_stick_x) * TURN_SCALE;
+        double turn = deadzone(-gamepad1.right_stick_x) * TURN_SCALE;   // Pedro: +turn = counterclockwise
 
         // X: the robot is square in the bottom right corner: tell the odometry where it is
         if (gamepad1.xWasPressed()) {

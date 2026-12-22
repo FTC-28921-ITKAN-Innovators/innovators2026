@@ -100,7 +100,7 @@ public class TurretTuner extends OpMode {
 
         if (mode == Mode.TRACK) {
             follower.manual(new DrivePowers(-gamepad1.left_stick_y, -gamepad1.left_stick_x,
-                    gamepad1.right_stick_x * TURN_SCALE));
+                    -gamepad1.right_stick_x * TURN_SCALE));
         } else {
             follower.manual(new DrivePowers(0.0, 0.0, 0.0));
         }

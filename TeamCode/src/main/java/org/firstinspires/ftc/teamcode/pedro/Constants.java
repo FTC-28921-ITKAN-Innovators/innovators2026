@@ -34,16 +34,20 @@ public class Constants {
             c -> {
                 // SWYFT Drive V2 (110 mm mecanum). Left side reversed (tested on the robot).
                 // Control Hub motor ports: 0 bl, 1 fl, 2 br, 3 fr
-                c.frontLeftName.set("fl");
-                c.backLeftName.set("bl");
-                c.frontRightName.set("fr");
-                c.backRightName.set("br");
-                // All four flipped from SWYFT's example: on our robot forward, strafe and turn
-                // all came out backwards (that's what every motor running reversed does)
-                c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
-                c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
+                // Diagonal pairs swapped (fl <-> br, fr <-> bl), each motor keeping its own direction.
+                // With fl/bl/fr/br in their own slots, forward and strafe were right but a POSITIVE turn
+                // spun the robot CLOCKWISE (Odometry Direction Check, Dec 2026). Pedro needs positive =
+                // counterclockwise (its heading control and HeadingAim count that way). Swapping the
+                // diagonals flips only the turn: the two motors of a diagonal get the same forward and
+                // strafe power and opposite turn power.
+                c.frontLeftName.set("br");
+                c.backLeftName.set("fr");
+                c.frontRightName.set("bl");
+                c.backRightName.set("fl");
+                c.frontLeftDirection.set(DcMotorSimple.Direction.FORWARD);    // motor "br"
+                c.backLeftDirection.set(DcMotorSimple.Direction.FORWARD);     // motor "fr"
+                c.frontRightDirection.set(DcMotorSimple.Direction.REVERSE);   // motor "bl"
+                c.backRightDirection.set(DcMotorSimple.Direction.REVERSE);    // motor "fl"
 
                 // Brake when the driver lets go of the sticks
                 c.manualBrakeMode.set(true);

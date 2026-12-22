@@ -122,7 +122,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
         // Drive. Pedro: +strafe = left, +turn = counterclockwise, so the X axes are negated.
         double forward = deadzone(-gamepad1.left_stick_y);
         double strafe = deadzone(-gamepad1.left_stick_x);
-        double turn = deadzone(gamepad1.right_stick_x) * TURN_SCALE;
+        double turn = deadzone(-gamepad1.right_stick_x) * TURN_SCALE;   // Pedro: +turn = counterclockwise
         // Field-centric: the stick directions are turned by how far the robot has rotated from "forward"
         follower.manual(ManualDrive.fieldCentric(forward, strafe, turn, follower.pose().heading() - driverForward));
         follower.update();

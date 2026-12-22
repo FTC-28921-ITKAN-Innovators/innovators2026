@@ -34,8 +34,8 @@ import java.util.Locale;
 public class OdometryDirectionCheck extends LinearOpMode {
 
     private static final double POWER = 0.3;
-    /** In this drive a POSITIVE turn power spins CLOCKWISE (TeleOp: right stick right = +turn), so left = negative. */
-    private static final double TURN_LEFT = -1.0;
+    /** Pedro: a POSITIVE turn power spins counterclockwise (left). */
+    private static final double TURN_LEFT = 1.0;
     private static final double MOVE_SEC = 0.8;
     private static final double SETTLE_SEC = 0.7;
     /** A move smaller than this (inches or degrees) is "didn't move", not a direction. */
@@ -207,7 +207,7 @@ public class OdometryDirectionCheck extends LinearOpMode {
     private void step(double forward, double left, double turn) {
         if (isStopRequested()) throw new RuntimeException("STOP pressed");
         if (gamepad1.b) throw new RuntimeException("B held");
-        follower.manual(new DrivePowers(forward, left, turn));   // +strafe = left (TeleOp: -left_stick_x), +turn = clockwise
+        follower.manual(new DrivePowers(forward, left, turn));   // Pedro: +strafe = left, +turn = counterclockwise
         follower.update();
         show();
     }

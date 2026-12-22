@@ -33,8 +33,8 @@ public class PinpointHeadingCheck extends LinearOpMode {
     private static final double MAX_POWER = 0.5;
     private static final double MIN_POWER = 0.12;
     private static final double SLOW_DOWN_DEG = 120.0;   // starts slowing this far from the end
-    /** In this drive a POSITIVE turn power spins CLOCKWISE (TeleOp: right stick right = +turn), so left = negative. */
-    private static final double TURN_LEFT = -1.0;
+    /** Pedro: a POSITIVE turn power spins counterclockwise (left). */
+    private static final double TURN_LEFT = 1.0;
 
     private Follower follower;
     private final ElapsedTime clock = new ElapsedTime();
