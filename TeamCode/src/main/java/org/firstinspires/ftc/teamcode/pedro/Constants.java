@@ -65,8 +65,10 @@ public class Constants {
                 c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
                 // REVERSED: Odometry Direction Check (Dec 2026): the robot slid left (away from the shooter) and y went down.
                 c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
-                c.xPodOffset.set(142.25);   // forward (X) pod: 142.25 mm to the SIDE of centre, left = +
-                c.yPodOffset.set(0.0);      // strafe (Y) pod: 0 mm forward of centre, forward = +
+                // Offsets from the Odometry Direction Check's half spin (Dec 2026). The CAD said 142.25 / 0,
+                // but with those the centre seemed to move 16 in during a half spin on the spot.
+                c.xPodOffset.set(-60.1);    // forward (X) pod: mm to the SIDE of centre, left = +
+                c.yPodOffset.set(46.6);     // strafe (Y) pod: mm forward of centre, forward = +
             }
     );
 
