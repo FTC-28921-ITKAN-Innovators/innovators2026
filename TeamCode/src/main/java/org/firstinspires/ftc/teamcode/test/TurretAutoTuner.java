@@ -749,14 +749,13 @@ public class TurretAutoTuner extends LinearOpMode {
             Turret.MAX_ANGLE = newMax;
         }
         lines.add(finalLine("FINAL TEST old numbers", old));
-        double[] spinL = runMotion(true, +1.0), spinR = runMotion(true, -1.0);
-        lines.add(String.format(Locale.US, "While the robot spins (up to 140 deg/s): aim off by %.1f deg on average, worst %.1f deg",
-                0.5 * (spinL[1] + spinR[1]), Math.max(spinL[2], spinR[2])));
 
         if (finalScore(tuned) > 1.1 * finalScore(old) + 0.5) {
             Turret.applyTuning(startNumbers);
+            addSpinLine("old");
             return "NEW NUMBERS WORSE THAN THE OLD ONES: put back, nothing saved.";
         }
+        addSpinLine("new");
         String when = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
         String error = Turret.saveTuning(when);
         saved = error == null;
@@ -764,6 +763,13 @@ public class TurretAutoTuner extends LinearOpMode {
         String verdict = pass ? "PASSED." : "CHECK IT: end error, overshoot, a fault or an encoder jump is too big.";
         return (saved ? "NEW NUMBERS SAVED on the Control Hub (used from now on, also after a restart). "
                       : "NEW NUMBERS KEPT until the robot app restarts, but NOT saved (" + error + "). ") + verdict;
+    }
+
+    /** Spins the robot (simulated) both ways with the numbers now in use and reports how far the aim is off. */
+    private void addSpinLine(String which) {
+        double[] spinL = runMotion(true, +1.0), spinR = runMotion(true, -1.0);
+        lines.add(String.format(Locale.US, "While the robot spins (up to 140 deg/s), %s numbers: aim off by %.1f deg on average, worst %.1f deg",
+                which, 0.5 * (spinL[1] + spinR[1]), Math.max(spinL[2], spinR[2])));
     }
 
     // ---------------------------------------------------------------- helpers
