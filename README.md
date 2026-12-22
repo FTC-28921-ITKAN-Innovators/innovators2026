@@ -62,7 +62,7 @@ The alliance sets which HIVE the turret aims at and where the robot starts. Apar
 | **Left trigger** (hold) | Intake |
 | Left bumper (hold) | Outtake (spit balls out) |
 | **Right trigger** (hold) | **Shoot**: spins the flywheel up from its idle speed to the shot's speed, then opens the blocker and feeds only when the shot can go in: the flywheel's **actual** speed is inside the band that scores from here, **and** the turret is on target. If the speed leaves that band (too slow after a shot, or too fast), or there's no possible shot (too close to the HIVE, too far, or moving in a way that can't score), feeding stops and the blocker closes |
-| A | Flywheel on/off. It starts **on** and idles at 2500 rpm (`Flywheel.IDLE_RPM`) whenever you aren't shooting, so a shot only has a little way to spin up |
+| A | Flywheel on/off. It starts **on**, but it only spins while you hold shoot: **no idle** (the team asked, to save battery). When you let go it coasts to a stop, so each volley spins up from slow again (about 1.3 s from a stop) |
 | D-pad up / down | Turret TeleOps: flywheel speed +25 / -25 ticks per second on top of the [distance table](#the-distance-table). B resets it |
 | B | Reset the flywheel speed adjustment to 0 |
 | D-pad left / right | Turret aim 5° left / right per press (big steps) |

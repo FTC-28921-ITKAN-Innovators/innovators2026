@@ -40,7 +40,7 @@ import java.util.List;
  *                       If the speed leaves that band (too slow after a shot, or too fast),
  *                       or the shot isn't possible (too close to the HIVE, too far, moving
  *                       in a way that can't score), feeding stops and the blocker closes.
- *   A                   flywheel on/off (it starts on and idles at Flywheel.IDLE_RPM, 2500)
+ *   A                   flywheel on/off (it starts on; it only spins while shooting, no idle)
  *   D-pad up / down     turret TeleOps: speed +/- 25 ticks/s on top of DistanceTable
  *                       (no-turret TeleOps: +/- 100 RPM, ignored while bang-bang)
  *   B                   reset the speed adjustment to 0
@@ -225,7 +225,7 @@ public abstract class BaseTeleOp extends OpMode {
         // Servos get their first position here, not during INIT
         blocker.start();
         flower.start();
-        flywheel.setEnabled(true);   // idles at Flywheel.IDLE_RPM from the start; A turns it off
+        flywheel.setEnabled(true);   // on, but it only spins while shooting (no idle in TeleOp)
 
         // Pose from autonomous if one just ran, otherwise the alliance's start spot
         Pose allianceStart = FieldConstants.startFor(OpModeStorage.alliance);
@@ -399,9 +399,9 @@ public abstract class BaseTeleOp extends OpMode {
         if (shooting) flywheel.setEnabled(true);
 
         // Shooting (and until the blocker has closed behind the last ball): the shot's speed.
-        // Otherwise idle, so the next shot only has a little way to go
+        // Otherwise no idle (the team asked): the flywheel coasts to a stop, saving battery
         if (shooting || blocker.isOpen()) flywheel.update(simpleShoot() ? Flywheel.SIMPLE_SHOOT_RPM : shot.rpm);
-        else flywheel.idle();
+        else flywheel.update(0.0);
         // Tell the driver straight away when the flywheel shuts itself off
         if (flywheel.encoderFault() && !wasFlywheelFault) gamepad1.rumbleBlips(3);
         wasFlywheelFault = flywheel.encoderFault();
