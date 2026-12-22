@@ -63,7 +63,8 @@ public class Constants {
                 // Check on the robot (README checklist) that the sign and directions are right.
                 c.offsetUnits.set(DistanceUnit.MM);
                 c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-                c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+                // REVERSED: Odometry Direction Check (Dec 2026): the robot slid left (away from the shooter) and y went down.
+                c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
                 c.xPodOffset.set(142.25);   // forward (X) pod: 142.25 mm to the SIDE of centre, left = +
                 c.yPodOffset.set(0.0);      // strafe (Y) pod: 0 mm forward of centre, forward = +
             }
