@@ -425,6 +425,18 @@ Send the lines on the screen (or the last "RESULT" line) to Claude.
 
 The `Flywheel` class ignores noisy encoder reads: it keeps the last 7 speed reads and uses the 2nd highest (the encoder drops reads low at high speed) (`Flywheel.FILTER_ENCODER`, on by default), so a bad cable that sometimes reads -1900 or 7300 rpm does not make the wheel pulse or trip "ENCODER LOST". It is a backup, not a fix: fix the cable too. The Auto Tuner's curve step shows the raw readings; its bang-bang step shows the filtered ones.
 
+### Turret Limits
+
+Sets how far the turret may turn each way, by hand, and saves it on the Control Hub (`/sdcard/FIRST/turret_limits.txt`). Every OpMode uses the saved limits after that, instead of `MIN_ANGLE` / `MAX_ANGLE` in `Turret.java`.
+
+1. Put the turret **straight** (out the right side) and press INIT. A zeros it here again.
+2. Press Start. The left stick turns the turret slowly (hold the right trigger for faster). The old limits are off while this runs, so watch the wires.
+3. Turn it right as far as it should ever go. Press the **right bumper**. The screen shows a negative number.
+4. Turn it left as far as it should ever go. Press the **left bumper**. The screen shows a positive number.
+5. Press **A** to save. If you only set one side, the other keeps its old number.
+
+Y in INIT deletes the saved limits (`Turret.java`'s numbers come back after the robot app restarts). It refuses limits that don't make sense: the right limit must be 5° to 450° right of straight, the left 5° to 450° left, and 480° at most in all. Save and load are checked on a laptop, not yet on the robot.
+
 ### Odometry Direction Check
 
 Run this **first** whenever the odometry seems wrong. The robot **drives itself** a short way three times (press A for each), so nobody has to know which end is the front:

@@ -195,6 +195,7 @@ public class Turret {
 
     public Turret(HardwareMap hardwareMap, boolean zeroEncoder) {
         loadTuning();
+        loadLimits();
         for (int i = 0; i < servos.length; i++) {
             servos[i] = hardwareMap.get(CRServo.class, "turret" + (i + 1));   // turret1, turret2: Control Hub servo ports 4, 2. turret3, turret4: Expansion Hub 2, 4
             servos[i].setDirection(SERVO_DIRECTION);   // same for all four
@@ -561,6 +562,100 @@ public class Turret {
         double[] out = new double[parts.length];
         for (int i = 0; i < parts.length; i++) out[i] = Double.parseDouble(parts[i].trim());
         return out;
+    }
+
+    // ---- Saved limits (the Turret Limits OpMode). A saved file wins over MIN_ANGLE / MAX_ANGLE above. ----
+
+    public static final String LIMITS_FILE_NAME = "turret_limits.txt";
+    /** Only a laptop test sets this. */
+    public static File limitsFileOverride = null;
+    private static boolean limitsLoaded = false;
+    private static String limitsNote = "limits in Turret.java (none saved)";
+
+    /** Where the limits in use came from, for telemetry. */
+    public static String limitsNote() { return limitsNote; }
+
+    public static File limitsFile() {
+        if (limitsFileOverride != null) return limitsFileOverride;
+        try {
+            return new File(org.firstinspires.ftc.robotcore.internal.system.AppUtil.FIRST_FOLDER, LIMITS_FILE_NAME);
+        } catch (Throwable t) {
+            return new File("/sdcard/FIRST", LIMITS_FILE_NAME);
+        }
+    }
+
+    /** The limits as the saved file's text. */
+    public static String limitsText(double min, double max) {
+        return String.format(Locale.US, "MIN_ANGLE %.1f%nMAX_ANGLE %.1f%n", min, max);
+    }
+
+    /**
+     * Checks then applies limits text (degrees from straight). Straight must be inside (auto starts
+     * there): MIN_ANGLE -450 to -5, MAX_ANGLE 5 to 450, at most 480 apart. Returns the telemetry note.
+     * No hardware: checked on a laptop.
+     */
+    public static String applyLimits(String text) {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        String when = "";
+        for (String line : text.split("\n")) {
+            line = line.trim();
+            if (line.startsWith("#")) { when = line.replaceFirst("#\\s*Turret Limits,?\\s*", ""); continue; }
+            String[] kv = line.split("\\s+", 2);
+            if (kv.length == 2) m.put(kv[0], kv[1].trim());
+        }
+        double min = number(m, "MIN_ANGLE", -450.0, -5.0);
+        double max = number(m, "MAX_ANGLE", 5.0, 450.0);
+        if (max - min > 480.0) throw new IllegalArgumentException("limits more than 480 deg apart");
+        MIN_ANGLE = min;
+        MAX_ANGLE = max;
+        return String.format(Locale.US, "saved limits %.0f / %.0f%s", min, max, when.isEmpty() ? "" : ", " + when);
+    }
+
+    /** Checks, saves and applies the limits. Returns null if it worked, else why not. */
+    public static String saveLimits(double min, double max, String when) {
+        String text = "# Turret Limits, " + when + "\n" + limitsText(min, max);
+        try {
+            double oldMin = MIN_ANGLE, oldMax = MAX_ANGLE;
+            String note = applyLimits(text);   // throws if the numbers are bad: nothing saved
+            MIN_ANGLE = oldMin;
+            MAX_ANGLE = oldMax;
+            File f = limitsFile();
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return "cannot make " + dir;
+            try (OutputStream out = new FileOutputStream(f)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            MIN_ANGLE = min;
+            MAX_ANGLE = max;
+            limitsNote = note;
+            return null;
+        } catch (Throwable t) {
+            return t.getMessage() == null ? t.toString() : t.getMessage();
+        }
+    }
+
+    /** Deletes the saved limits: Turret.java's numbers are used again after the robot app restarts. */
+    public static boolean deleteLimits() {
+        File f = limitsFile();
+        return !f.exists() || f.delete();
+    }
+
+    /** Reads the saved limits once (the first time a Turret is made). A bad file is ignored as a whole. */
+    public static synchronized void loadLimits() {
+        if (limitsLoaded) return;
+        limitsLoaded = true;
+        File f = limitsFile();
+        try {
+            if (!f.exists()) return;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = new FileInputStream(f)) {
+                byte[] buffer = new byte[256];
+                for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+            }
+            limitsNote = applyLimits(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            limitsNote = "saved limits NOT used (" + t.getMessage() + "): limits in Turret.java";
+        }
     }
 
     private static double number(java.util.Map<String, String> m, String name, double lo, double hi) {
