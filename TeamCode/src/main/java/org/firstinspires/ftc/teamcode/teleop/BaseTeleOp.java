@@ -539,6 +539,10 @@ public abstract class BaseTeleOp extends OpMode {
         if (turret != null && turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
+        if (turret != null && turret.restCount() > 0) {
+            telemetry.addData("Turret stall rests", "%d%s (servos pushed but it didn't move)",
+                    turret.restCount(), turret.isResting() ? ", resting now" : "");
+        }
         if (flywheel.encoderFault()) {
             telemetry.addLine("!! FLYWHEEL OFF: encoder read ~0 RPM or backwards. Check the encoder cable "
                     + "(Expansion Hub encoder port 2). Press shoot again or A to retry");

@@ -124,8 +124,14 @@ public class Turret {
      */
     public static double STOP_LAG_SEC = 0.06;
     public static double STOP_DECEL = 3000.0;    // deg/s^2
-    /** Speed asked for per degree still to go after the slide, deg/s per degree. Higher = snappier. */
-    public static double AIM_GAIN = 8.0;
+    /**
+     * Speed asked for per degree still to go after the slide, deg/s per degree. This is the turret's
+     * "P": higher = snappier, too high = it pushes hard and buzzes. Was 8; the team's mentor saw the
+     * servos stalling and thought it was too much, so now 4.
+     */
+    public static double AIM_GAIN = 4.0;
+    /** The most AIM_GAIN can be, even if the Auto Tuner saved a bigger one in its file. */
+    public static double AIM_GAIN_CAP = 4.0;
     /** Top speed asked for when swinging to a new aim, deg/s (on top of keeping up with the robot). */
     public static double AIM_MAX_SPEED = 240.0;
     /** Extra power per deg/s that the turret is slower than asked for (covers small table errors). 0 = off. */
@@ -143,6 +149,16 @@ public class Turret {
     public static double UNSTICK_AFTER_SEC = 0.10;
     public static double UNSTICK_RATE = 0.15;
     public static double UNSTICK_MAX = 0.05;
+    /**
+     * Rest: if the servos push but the turret hasn't moved REST_MIN_DEG for REST_AFTER_SEC (pushing
+     * on a hard stop, or jammed), the servos turn off for REST_SEC, then try again. Each rest in a
+     * row at the same spot is twice as long, up to REST_MAX_SEC. A rest ends at once if the aim
+     * wants to turn the other way. So the servos never sit stalled. 0 = off.
+     */
+    public static double REST_AFTER_SEC = 0.75;
+    public static double REST_SEC = 0.5;
+    public static double REST_MAX_SEC = 3.0;
+    public static double REST_MIN_DEG = 1.0;
     /**
      * Keep up while the robot spins. 1.0 = exactly the robot's turn rate (the speed table turns it
      * into the right power). Raise it a little if the turret trails while the robot turns.
@@ -313,6 +329,8 @@ public class Turret {
             lastLoopSec = now();
             lastAngle = current;
             resetStall(current);
+            pushSinceSec = now();
+            pushStartAngle = current;
         }
         double t = now();
         double dt = Math.max(t - lastLoopSec, 1e-3);
@@ -362,11 +380,40 @@ public class Turret {
             if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
         }
 
+        // Rest: pushing but not moving for too long = stalled. Turn off for a moment, then try again.
+        if (t < restUntilSec && power != 0.0 && Math.signum(power) != restDir) {
+            restUntilSec = t;   // the aim wants the other way: stop resting
+            restsInARow = 0;
+        }
+        if (t < restUntilSec) {
+            power = 0.0;
+            pushSinceSec = t;
+            pushStartAngle = current;
+        } else if (power == 0.0 || Math.abs(current - pushStartAngle) >= REST_MIN_DEG) {
+            if (Math.abs(current - pushStartAngle) >= REST_MIN_DEG) restsInARow = 0;
+            pushSinceSec = t;
+            pushStartAngle = current;
+        } else if (REST_AFTER_SEC > 0.0 && t - pushSinceSec > REST_AFTER_SEC) {
+            restDir = Math.signum(power);
+            restUntilSec = t + Math.min(REST_MAX_SEC, REST_SEC * Math.pow(2.0, restsInARow));
+            restsInARow++;
+            resting++;
+            power = 0.0;
+            stuckSec = 0.0;
+            unstick = 0.0;
+        }
+
         checkStall(current, power, dt);
         setPower(fault == null ? power : 0.0);
     }
 
     private double stuckSec = 0.0, unstick = 0.0;
+    private double pushSinceSec = 0.0, pushStartAngle = 0.0, restUntilSec = 0.0;
+    private int resting = 0, restsInARow = 0;
+    private double restDir = 0.0;
+    /** How many times the servos rested because they were stalled (shown on the Driver Station). */
+    public int restCount() { return resting; }
+    public boolean isResting() { return now() < restUntilSec; }
 
     /**
      * The turret's control law, with no hardware (so it can be tested on a laptop). Servo power,
@@ -555,7 +602,7 @@ public class Turret {
         double hold = number(m, "HOLD_DEG", 0.0, 5.0);
         SPEED_POWERS = powers; SPEED_LEFT = left; SPEED_RIGHT = right;
         START_POWER_LEFT = startL; START_POWER_RIGHT = startR;
-        STOP_LAG_SEC = lag; STOP_DECEL = decel; AIM_GAIN = gain; AIM_MAX_SPEED = maxSpeed;
+        STOP_LAG_SEC = lag; STOP_DECEL = decel; AIM_GAIN = Math.min(gain, AIM_GAIN_CAP); AIM_MAX_SPEED = maxSpeed;
         SPEED_FIX = fix; HOLD_DEG = hold; ROBOT_TURN_FF = turnFf; DRIVE_FF = driveFf; STALL_DEADBAND = deadband;
         return "Auto Tuner numbers" + (when.isEmpty() ? "" : ", " + when);
     }
