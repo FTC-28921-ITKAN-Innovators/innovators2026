@@ -2,7 +2,7 @@
 
 Robot code for **FTC Team 28921, ITKAN Innovators**, for the 2026-2027 season.
 
-The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and four LM2 autonomous routines: Blue LM2 and Red LM2, each also in a no-turret version.
+The code is built on the [FTC SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) and the [Pedro Pathing 3 Quickstart](https://github.com/Pedro-Pathing/Quickstart). It has the TeleOps and two kinds of autonomous: LM2 (Blue LM2, Red LM2) and 2 Tip (Blue 2 Tip, Red 2 Tip), each also in a no-turret version.
 
 > **Status:** compiles, but **not tested on the robot yet**. Many values are placeholders: work through the [tuning checklist](#tuning-checklist) before driving.
 >
@@ -295,6 +295,7 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 
 - **Blue LM2** and **Red LM2:** the **turret tracks the HIVE** the whole time, also while driving, just like TeleOp. It's already aimed when the robot gets to a shooting spot.
 - **Blue LM2 (no turret)** and **Red LM2 (no turret):** for when the turret encoder isn't fitted. The turret servos hold the turret still, and at each shooting spot the **robot turns on the spot** until the shooter (turret held straight, out the right side) faces the HIVE, like holding shoot in the no-turret TeleOps.
+- **Blue 2 Tip** and **Red 2 Tip** (also in no-turret versions): tip our HIVE twice. Same start spot and setup as LM2. It backs up 3 in and shoots the preload into the raised top CELL (tip 1). Then it goes into the side wall FLOWER and takes its POLLEN, drives down beside the HIVE, and shoots into the bottom CELL, which is now raised (tip 2). Then it parks beside the HIVE. It uses LM2's own path points, without the GARDEN pickup and the second FLOWER trip. How many balls it takes to tip the HIVE isn't in the code: each shot feeds for `FEED_SEC` (1.5 s). Not run on the robot yet.
 
 **Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. The robot starts **sideways** along the wall with the turret **straight** (out the right side), so the turret faces the HIVE. That's the same for the turret and no-turret versions. The turret versions zero the turret there at INIT (TeleOp keeps that zero), and telemetry shows how far straight is from the HIVE's centre (about 2° on blue, 0° on red).
 
