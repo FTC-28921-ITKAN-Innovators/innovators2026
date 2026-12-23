@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.auto;
 
 import static com.pedropathing.api.Paths.curve;
-import static com.pedropathing.api.Paths.line;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.interpolator.Interpolator;
@@ -15,7 +14,7 @@ import java.util.List;
 /**
  * Red 2 TIP autonomous: tips our HIVE twice. Starts where Red LM2 starts (same spot, same
  * setup: sideways along the wall, turret straight, facing the HIVE).
- *   1. Back 3 in to LM2's rear spot and shoot the preload into the raised (top) CELL: tip 1.
+ *   1. Shoot the preload right where it starts (no driving) into the raised (top) CELL: tip 1.
  *   2. Into the side wall FLOWER (mech down, intake) and take its POLLEN.
  *   3. Down beside the HIVE and round its corner to LM2's FLOWER spot, then shoot into the
  *      other CELL, now raised (bottom): tip 2.
@@ -40,12 +39,10 @@ public class Red2TipAuto extends Lm2Auto {
     @Override
     protected List<Step> buildSteps() {
         List<Step> steps = new ArrayList<>();
-        steps.add(step("Back To The Rear Spot: shoot the preload (tip 1, top CELL)",
-                line(RedLm2Auto.START, RedLm2Auto.P2)
-                        .constant(Math.toRadians(180)),
-                Action.SHOOT));
+        steps.add(stay("Shoot the preload right at the start (tip 1, top CELL)",
+                RedLm2Auto.START, Action.SHOOT));
         steps.add(step("Over The HIVE's Corner Into The Side Wall FLOWER (mech down, intake: take its POLLEN)",
-                curve(RedLm2Auto.P2, new Pose(38.5, 17.5), new Pose(40.5, 45), RedLm2Auto.P3)
+                curve(RedLm2Auto.START, new Pose(38.5, 17.5), new Pose(40.5, 45), RedLm2Auto.P3)
                         .constant(Math.toRadians(180)),
                 Action.FLOWER_DOWN, Action.INTAKE));
         steps.add(step("Back Off It, Turning, Down Beside The HIVE",

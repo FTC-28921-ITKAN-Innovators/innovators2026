@@ -75,19 +75,30 @@ public abstract class Lm2Auto extends OpMode {
 
     protected static final class Step {
         final String name;
-        final Path path;
+        final Path path;      // null = don't drive: stay at spot
+        final Pose spot;      // where a step without a path stays
         final Set<Action> actions;
 
-        Step(String name, Path path, Action... actions) {
+        Step(String name, Path path, Pose spot, Action... actions) {
             this.name = name;
             this.path = path;
+            this.spot = spot;
             this.actions = actions.length == 0 ? EnumSet.noneOf(Action.class)
                     : EnumSet.copyOf(Arrays.asList(actions));
+        }
+
+        Pose endPose() {
+            return path != null ? path.endPose() : spot;
         }
     }
 
     protected static Step step(String name, Path path, Action... actions) {
-        return new Step(name, path, actions);
+        return new Step(name, path, null, actions);
+    }
+
+    /** A step that doesn't drive: the robot holds this spot (e.g. shoot right where it starts). */
+    protected static Step stay(String name, Pose spot, Action... actions) {
+        return new Step(name, null, spot, actions);
     }
 
     protected abstract FieldConstants.Alliance alliance();
@@ -292,7 +303,7 @@ public abstract class Lm2Auto extends OpMode {
         FieldConstants.End next = null;
         for (int i = steps.size() - 1; i >= 0; i--) {
             Step s = steps.get(i);
-            if (s.actions.contains(Action.SHOOT)) next = FieldConstants.endFacing(alliance(), s.path.endPose());
+            if (s.actions.contains(Action.SHOOT)) next = FieldConstants.endFacing(alliance(), s.endPose());
             ends[i] = next;
         }
         FieldConstants.End last = FieldConstants.raisedEnd(alliance());
@@ -318,6 +329,13 @@ public abstract class Lm2Auto extends OpMode {
         if (s.actions.contains(Action.INTAKE)) intake.intake();
         else intake.stop();
 
+        if (s.path == null) {
+            // No driving: hold the spot, then shoot (or go straight on to the next step)
+            follower.hold(s.spot);
+            if (s.actions.contains(Action.SHOOT)) beginShooting(s.spot);
+            else startStep(index + 1);
+            return;
+        }
         follower.follow(s.path);
         phase = Phase.DRIVING;
         phaseTimer.reset();
