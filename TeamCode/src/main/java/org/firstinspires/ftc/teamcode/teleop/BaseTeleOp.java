@@ -539,6 +539,9 @@ public abstract class BaseTeleOp extends OpMode {
         if (turret != null && turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
         }
+        if (turret != null && turret.isOutsideLimits()) {
+            telemetry.addLine("Turret is past a limit: driving back inside");
+        }
         if (turret != null && turret.restCount() > 0) {
             telemetry.addData("Turret stall rests", "%d%s (servos pushed but it didn't move)",
                     turret.restCount(), turret.isResting() ? ", resting now" : "");

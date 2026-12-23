@@ -184,7 +184,18 @@ public class Turret {
     public static double STALL_EXPECTED_DEG = 20.0;
     public static double STALL_TIME_SEC = 0.5;
     public static double STALL_MIN_DEG = 1.0;
-    public static double RUNAWAY_MARGIN_DEG = 20.0; // this far past a limit = runaway
+    /**
+     * Runaway (a wrong ENCODER_SIGN or servo direction): more than RUNAWAY_MARGIN_DEG past a limit
+     * AND still moving further out (faster than RUNAWAY_DEG_PER_SEC) while the code pushes it back,
+     * for RUNAWAY_SEC. Just being past a limit is not a fault: the real stops are further out than
+     * the limits (about 51 past the right one, 25 past the left), so a bump, a hand turn in INIT or
+     * a slightly-off zero can put it there; the turret just drives back inside. More than
+     * RUNAWAY_FAR_DEG past a limit (beyond any real stop) is always a fault: the zero is badly off.
+     */
+    public static double RUNAWAY_MARGIN_DEG = 20.0;
+    public static double RUNAWAY_DEG_PER_SEC = 30.0;
+    public static double RUNAWAY_SEC = 0.3;
+    public static double RUNAWAY_FAR_DEG = 90.0;
 
     private final CRServo[] servos = new CRServo[4];
     private final DcMotorEx encoder;
@@ -338,13 +349,24 @@ public class Turret {
         double velocity = (current - lastAngle) / dt;
         lastAngle = current;
 
-        if (fault == null && (current > maxAngle() + RUNAWAY_MARGIN_DEG
-                || current < minAngle() - RUNAWAY_MARGIN_DEG)) {
-            fault = String.format(java.util.Locale.US,
-                    "past its limit (angle %.0f, limits %.0f to %.0f): check ENCODER_SIGN / servo directions,"
-                            + " then point it straight (out the right side) and hold RS 1 s to re-zero",
-                    current, minAngle(), maxAngle());
+        double past = Math.max(current - maxAngle(), minAngle() - current);   // > 0 = outside the limits
+        double outward = current > maxAngle() ? velocity : -velocity;          // > 0 = moving further out
+        boolean pushedBack = current > maxAngle() ? lastAimPower < 0 : lastAimPower > 0;
+        if (past > RUNAWAY_MARGIN_DEG && outward > RUNAWAY_DEG_PER_SEC && pushedBack) {
+            wrongWaySec += Math.min(dt, 0.05);
+        } else {
+            wrongWaySec = 0.0;
         }
+        if (fault == null && wrongWaySec > RUNAWAY_SEC) {
+            fault = String.format(java.util.Locale.US,
+                    "runs away past its limit (angle %.0f, limits %.0f to %.0f): pushing it back makes it go"
+                            + " further out. Check ENCODER_SIGN / servo directions", current, minAngle(), maxAngle());
+        } else if (fault == null && past > RUNAWAY_FAR_DEG) {
+            fault = String.format(java.util.Locale.US,
+                    "far past its limit (angle %.0f, limits %.0f to %.0f): the zero is off. Point it straight"
+                            + " (out the right side) and hold RS 1 s to re-zero", current, minAngle(), maxAngle());
+        }
+        outsideLimits = past > 0.0;
         if (fault != null) {
             setPower(0.0);
             return;
@@ -404,8 +426,14 @@ public class Turret {
         }
 
         checkStall(current, power, dt);
-        setPower(fault == null ? power : 0.0);
+        lastAimPower = fault == null ? power : 0.0;
+        setPower(lastAimPower);
     }
+
+    private double lastAimPower = 0.0, wrongWaySec = 0.0;
+    private boolean outsideLimits = false;
+    /** True when the turret is past a limit (it drives back inside by itself). */
+    public boolean isOutsideLimits() { return outsideLimits; }
 
     private double stuckSec = 0.0, unstick = 0.0;
     private double pushSinceSec = 0.0, pushStartAngle = 0.0, restUntilSec = 0.0;
