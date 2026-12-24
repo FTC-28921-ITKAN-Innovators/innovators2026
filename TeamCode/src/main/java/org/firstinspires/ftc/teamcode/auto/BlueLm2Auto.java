@@ -29,7 +29,7 @@ public class BlueLm2Auto extends Lm2Auto {
     static final Pose P3 = new Pose(130, 96.5);
     static final Pose P4 = new Pose(107.5, 40);
     static final Pose P5 = new Pose(94, 20);
-    static final Pose P6 = new Pose(94, 12);
+    static final Pose P6 = new Pose(94, 9);    // 2nd (end wall) FLOWER: was y 12, 3 in further back into it (the team asked)
     static final Pose P7 = new Pose(131.5, 37.5);
     static final Pose P8 = new Pose(94, 17);
     static final Pose P9 = new Pose(109, 72);

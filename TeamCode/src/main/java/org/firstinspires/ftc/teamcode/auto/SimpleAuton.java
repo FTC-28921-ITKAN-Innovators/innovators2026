@@ -28,7 +28,7 @@ public class SimpleAuton extends LinearOpMode {
 
     // ---- Shooting ----
     /** Flywheel speed, ticks per second (28 ticks = 1 turn of the motor). */
-    static final double SHOOT_TPS = 1025;
+    static final double SHOOT_TPS = 1000;
     /** "At speed" from here up. */
     static final double READY_TPS = SHOOT_TPS - 50;
     /** If the flywheel is not at speed after this long, feed anyway (so it still drives forward), seconds. */

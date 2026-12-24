@@ -27,9 +27,9 @@ import java.util.List;
 @TeleOp(name = "One File TeleOp v2", group = "Simple")
 public class OneFileTeleOpV2 extends OpMode {
 
-    // Flywheel: 1025 ticks/s (about 2200 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
-    static final double TARGET_TPS = 1025;
-    static final double READY_TPS = 975;        // "at speed" from here up (about 100 rpm under)
+    // Flywheel: 1000 ticks/s (about 2140 rpm), same as Flywheel.FIXED_TICKS_PER_SEC
+    static final double TARGET_TPS = 1000;
+    static final double READY_TPS = 950;        // "at speed" from here up (about 100 rpm under)
 
     // Blocker ("gate") positions, same as Blocker.java
     static final double BLOCKER_CLOSED = 0.750;

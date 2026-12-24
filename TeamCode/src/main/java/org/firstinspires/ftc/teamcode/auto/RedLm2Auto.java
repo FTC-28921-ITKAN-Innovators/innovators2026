@@ -29,7 +29,7 @@ public class RedLm2Auto extends Lm2Auto {
     static final Pose P3 = new Pose(11.5, 45);
     static final Pose P4 = new Pose(34, 101.5);
     static final Pose P5 = new Pose(47, 121.5);
-    static final Pose P6 = new Pose(47, 129.5);
+    static final Pose P6 = new Pose(47, 132.5);    // 2nd (end wall) FLOWER: was y 129.5, 3 in further back into it (the team asked)
     static final Pose P7 = new Pose(10, 104);
     static final Pose P8 = new Pose(47, 124.5);
     static final Pose P9 = new Pose(32.5, 69.5);

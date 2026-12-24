@@ -42,7 +42,7 @@ import java.util.Locale;
  *   X                   RESET position and heading to the bottom right corner
  *   Right trigger       HOLD: intake on
  *   Left trigger        HOLD: intake reversed (outtake)
- *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1025 ticks/s).
+ *   Right bumper        SHOOT (hold): the flywheel spins up to the shoot speed (starts at 1000 ticks/s).
  *                       Once it is at speed the blocker opens and the intake feeds balls in. Let go: the
  *                       blocker closes and the flywheel switches off (no idle).
  *   Left bumper (L1)    HOLD: ramp the flywheel up to the shoot speed, gate shut, no feeding (so the shot is ready)
@@ -65,7 +65,7 @@ public abstract class SimpleAlignTeleOp extends OpMode {
      * and the lines that use them (savedFixedTps, in init, loop and stop).
      */
     /** Speed while shooting. The D-pad changes it while the TeleOp runs. */
-    public static double SHOOT_TPS = 1025.0;
+    public static double SHOOT_TPS = 1000.0;
     /** How much one D-pad press changes the shoot speed, ticks per second. */
     public static double TPS_STEP = 50.0;
     private double shootTps = SHOOT_TPS;
