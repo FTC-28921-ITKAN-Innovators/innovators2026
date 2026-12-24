@@ -69,12 +69,12 @@ public class Red2TipAuto extends Lm2Auto {
         steps.add(step("Straight Into The End Wall FLOWER (the 2nd one): take its POLLEN, shoot it (tip 2, bottom CELL)",
                 line(RedLm2Auto.P5, RedLm2Auto.P6)
                         .constant(Math.toRadians(270)),
-                Action.INTAKE, Action.SHOOT));
+                Action.FLOWER_DOWN, Action.INTAKE, Action.SHOOT));
         steps.add(step("Park: Up Beside The HIVE, turning, intake toward the wall",
                 curve(RedLm2Auto.P6, new Pose(32.5, 108.5), new Pose(32.5, 95.5), RedLm2Auto.P9)
                         .heading(Interpolator.piecewise()
                         .until(1, Interpolator.linear(Math.toRadians(270), Math.toRadians(0)))),
-                Action.PARK));
+                Action.FLOWER_UP, Action.PARK));
         return steps;
     }
 }

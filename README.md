@@ -301,6 +301,8 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 
 **The intake is on the robot's back** (the end opposite the code's "front"). Every path heading is turned half a turn from the visualizer files, so the intake leads on every pickup. The robot starts exactly as before, then spins half a turn in the first part of its first path. The `.pp` files in `paths/` still have the old headings: add 180° to each if you redraw from them. Without the turret the robot now turns about half a turn at each shooting spot, so those shots take longer. Not run on the robot yet.
 
+**At the start** every path auto sits still for `START_WAIT_SEC` (3 s, in `auto/Lm2Auto.java`) while the flywheel spins up, then begins step 1. **Flower mech:** it goes down at the start of each FLOWER pickup (side wall and end wall) and back up at the start of the next step.
+
 **Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. The robot starts **sideways** along the wall with the turret **straight** (out the right side), so the turret faces the HIVE. That's the same for the turret and no-turret versions. The turret versions zero the turret there at INIT (TeleOp keeps that zero), and telemetry shows how far straight is from the HIVE's centre (about 2° on blue, 0° on red).
 
 **What it does, step by step** (the same on both sides):
@@ -312,8 +314,8 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 | 3 | Over the HIVE's corner into the side wall FLOWER | flower mech down, intake on (blocker shut) | |
 | 4 | Back off it, turning, down beside the HIVE | flower mech back up, intake on | |
 | 5 | Round the HIVE's corner into the FLOWER spot | intake on | **shoot** (the side wall FLOWER's POLLEN) |
-| 6 | Straight into the end wall FLOWER | intake on | **shoot** |
-| 7 | Out of the FLOWER into the LOADING ZONE | intake on | |
+| 6 | Straight into the end wall FLOWER | flower mech down, intake on | **shoot** |
+| 7 | Out of the FLOWER into the LOADING ZONE | flower mech back up, intake on | |
 | 8 | Back out to the FLOWER spot | intake on | **shoot** (the partner's) |
 | 9–11 | Park beside the HIVE, along the wall | intake off (flywheel keeps idling) | |
 

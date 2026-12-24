@@ -54,6 +54,8 @@ public abstract class Lm2Auto extends OpMode {
     public static double SHOOT_TIMEOUT_SEC = 3.0;
     /** After feeding: wait this long before closing the blocker, so the last ball gets through. */
     public static double BLOCKER_CLOSE_DELAY_SEC = 0.2;
+    /** At the start: sit still this long while the flywheel spins up, then begin step 1, seconds. */
+    public static double START_WAIT_SEC = 3.0;
     /** Give up on a path after this long and go on with the next step (e.g. robot stuck), seconds. */
     public static double PATH_TIMEOUT_SEC = 6.0;
     /** No-turret versions: turn again when the aim moves more than this, degrees. */
@@ -117,7 +119,7 @@ public abstract class Lm2Auto extends OpMode {
         return false;
     }
 
-    private enum Phase { DRIVING, SHOOTING, CLEARING, DONE }
+    private enum Phase { WAITING, DRIVING, SHOOTING, CLEARING, DONE }
 
     private List<LynxModule> hubs;
     private Follower follower;
@@ -207,7 +209,10 @@ public abstract class Lm2Auto extends OpMode {
         follower.update();
         flywheel.setEnabled(true);       // idles at Flywheel.IDLE_RPM all auto
         loopTimer.reset();
-        startStep(0);
+        // Wait START_WAIT_SEC first, holding the start spot, so the flywheel is up to speed
+        follower.hold(startPose());
+        phase = Phase.WAITING;
+        phaseTimer.reset();
     }
 
     @Override
@@ -232,6 +237,9 @@ public abstract class Lm2Auto extends OpMode {
         }
 
         switch (phase) {
+            case WAITING:
+                if (phaseTimer.seconds() >= START_WAIT_SEC) startStep(0);
+                break;
             case DRIVING:
                 if (!follower.isBusy() || phaseTimer.seconds() > PATH_TIMEOUT_SEC) {
                     if (current().actions.contains(Action.SHOOT)) {
@@ -258,7 +266,9 @@ public abstract class Lm2Auto extends OpMode {
         // Saved every loop, so TeleOp starts from here even if auto is stopped early
         OpModeStorage.lastPose = pose;
 
-        telemetry.addData("Step", phase == Phase.DONE ? "done"
+        telemetry.addData("Step", phase == Phase.WAITING
+                ? String.format("waiting %.1f s for the flywheel to spin up", Math.max(0.0, START_WAIT_SEC - phaseTimer.seconds()))
+                : phase == Phase.DONE ? "done"
                 : String.format("%d / %d: %s", index + 1, steps.size(), current().name));
         telemetry.addData("Doing", phase);
         telemetry.addData("Pose", "x %.1f  y %.1f  heading %.1f°",

@@ -82,7 +82,7 @@ public class RedLm2Auto extends Lm2Auto {
         steps.add(step("Straight Into The End Wall FLOWER: intake + shoot",
                 line(P5, P6)
                         .constant(Math.toRadians(270)),
-                Action.INTAKE, Action.SHOOT));
+                Action.FLOWER_DOWN, Action.INTAKE, Action.SHOOT));
         steps.add(step("Out Of The FLOWER Into The LOADING ZONE In One S, half a turn evenly (intake first)",
                 curve(P6, new Pose(47, 117.5), new Pose(37.5, 117.5), new Pose(23.5, 115.5), new Pose(10, 116), P7)
                         .heading(Interpolator.piecewise()
@@ -93,7 +93,7 @@ public class RedLm2Auto extends Lm2Auto {
                         .until(0.849, Interpolator.linear(Math.toRadians(67.5), Math.toRadians(84.4)))
                         .until(0.945, Interpolator.linear(Math.toRadians(84.4), Math.toRadians(90)))
                         .until(1, Interpolator.constant(Math.toRadians(90)))),
-                Action.INTAKE));
+                Action.FLOWER_UP, Action.INTAKE));
         steps.add(step("Back Out To The FLOWER Spot, Shoot (the partner's)",
                 curve(P7, new Pose(13, 122), new Pose(30, 123), P8)
                         .heading(Interpolator.piecewise()

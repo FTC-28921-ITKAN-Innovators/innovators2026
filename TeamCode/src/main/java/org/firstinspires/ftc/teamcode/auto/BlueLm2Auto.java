@@ -82,7 +82,7 @@ public class BlueLm2Auto extends Lm2Auto {
         steps.add(step("Straight Into The End Wall FLOWER: intake + shoot",
                 line(P5, P6)
                         .constant(Math.toRadians(90)),
-                Action.INTAKE, Action.SHOOT));
+                Action.FLOWER_DOWN, Action.INTAKE, Action.SHOOT));
         steps.add(step("Out Of The FLOWER Into The LOADING ZONE In One S, half a turn evenly (intake first)",
                 curve(P6, new Pose(94, 24), new Pose(104, 24), new Pose(118, 26), new Pose(131.5, 25.5), P7)
                         .heading(Interpolator.piecewise()
@@ -93,7 +93,7 @@ public class BlueLm2Auto extends Lm2Auto {
                         .until(0.849, Interpolator.linear(Math.toRadians(247.5), Math.toRadians(264.4)))
                         .until(0.945, Interpolator.linear(Math.toRadians(264.4), Math.toRadians(270)))
                         .until(1, Interpolator.constant(Math.toRadians(270)))),
-                Action.INTAKE));
+                Action.FLOWER_UP, Action.INTAKE));
         steps.add(step("Back Out To The FLOWER Spot, Shoot (the partner's)",
                 curve(P7, new Pose(128.5, 19.5), new Pose(111.5, 18.5), P8)
                         .heading(Interpolator.piecewise()
