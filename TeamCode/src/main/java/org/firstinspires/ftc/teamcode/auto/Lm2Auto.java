@@ -53,14 +53,14 @@ public abstract class Lm2Auto extends OpMode {
      * wheel at speed and the shooter on target counts, so waiting for the wheel to recover between
      * balls doesn't use it up.
      */
-    public static double FEED_SEC = 2.5;
+    public static double FEED_SEC = 4.0;
     /**
      * Intake power while feeding balls into the flywheel in auto. Lower = balls go in slower, one
      * at a time (TeleOp uses Intake.FEED_POWER, 0.8). The team asked for slower feeding in auto.
      */
     public static double AUTO_FEED_POWER = 0.5;
     /** Give up on a shot after this long (e.g. never on target or at speed), seconds. */
-    public static double SHOOT_TIMEOUT_SEC = 5.0;
+    public static double SHOOT_TIMEOUT_SEC = 7.0;
     /** At a FLOWER (a step with the mech down): sit still this long with the intake on, seconds. */
     public static double FLOWER_WAIT_SEC = 1.5;
     /** After feeding: wait this long before closing the blocker, so the last ball gets through. */
@@ -277,6 +277,7 @@ public abstract class Lm2Auto extends OpMode {
             case CLEARING:
                 if (phaseTimer.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
                     blocker.close();
+                    if (flower.atPositionB()) flower.toggle();   // mech back up after the shot (the next step lowers it again if it wants)
                     startStep(index + 1);
                 }
                 break;
@@ -382,6 +383,7 @@ public abstract class Lm2Auto extends OpMode {
         shootSpot = pose;
         intake.stop();
         blocker.open();
+        if (!flower.atPositionB()) flower.toggle();   // flower mech down while shooting (the team asked)
     }
 
     /** Same rule as TeleOp: feed only with a possible shot, the speed in the band and the shooter on target. */
