@@ -245,6 +245,8 @@ public abstract class Lm2Auto extends OpMode {
         if (phase == Phase.SHOOTING || phase == Phase.CLEARING) flywheel.update(shot.rpm);
         else flywheel.idle();
         if (turret != null) {
+            turret.setAngleAim(org.firstinspires.ftc.teamcode.shooting.AngleTable.aimFor(
+                    org.firstinspires.ftc.teamcode.shooting.AngleTable.shotAngleDeg(pose, goal)));   // same as TeleOp
             turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         } else {
             turretLock.update();

@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.FieldConstants;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.shooting.AngleTable;
 import org.firstinspires.ftc.teamcode.shooting.DistanceTable;
 import org.firstinspires.ftc.teamcode.shooting.ShotCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.Blocker;
@@ -120,6 +121,7 @@ public abstract class BaseTeleOp extends OpMode {
     /** D-pad up / down change the shoot speed by this much (ticks/s), the same as Simple TeleOp. */
     private static final double TICKS_STEP = 50.0;
     private double ticksTrim = 0.0;
+    private double shotAngleDeg = Double.NaN;   // AngleTable: robot right of straight = +
     private boolean saveRow = false;   // Distance Table Tuner: X was pressed
 
     private boolean autoHold = START_AUTO_HOLD;
@@ -311,12 +313,19 @@ public abstract class BaseTeleOp extends OpMode {
             follower.update();
             pose = follower.pose();
             shot = shotCalculator.solve(pose, goal);
+            shotAngleDeg = AngleTable.shotAngleDeg(pose, goal);
+            turret.setAngleAim(AngleTable.aimFor(shotAngleDeg));   // extra aim from the side (AngleTable)
             if (simpleShoot() || gamepad1.right_stick_button) turret.stop();   // no auto-aim, or limp to re-zero by hand
             else turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         }
         if (saveRow && Double.isFinite(shot.distanceIn)) {
             DistanceTable.save(shot.distanceIn, DistanceTable.ticksFor(shot.distanceIn) + ticksTrim);
             ticksTrim = 0.0;
+            if (!fixedShooter() && turret.trim() != 0.0 && Double.isFinite(shotAngleDeg)) {
+                // the D-pad left/right aim at this angle goes into the angle table
+                AngleTable.save(shotAngleDeg, AngleTable.aimFor(shotAngleDeg) + turret.trim());
+                turret.clearTrim();
+            }
         }
         saveRow = false;
         if (distanceSpeed() && Double.isFinite(shot.distanceIn)) {
@@ -535,11 +544,15 @@ public abstract class BaseTeleOp extends OpMode {
                 DistanceTable.ticksFor(shot.distanceIn) + ticksTrim, ticksTrim,
                 flywheel.currentTicksPerSec());
         telemetry.addData("Turret", turret.onTarget() ? "ON TARGET" : "aiming");
+        telemetry.addData("Shot angle", "%+.0f°  aim %+.1f° (table %+.1f, D-pad %+.0f)",
+                shotAngleDeg, turret.angleAim() + turret.trim(), turret.angleAim(), turret.trim());
         if (!shot.valid) telemetry.addData("Won't feed", shot.problem);
         telemetry.addLine();
-        telemetry.addLine("D-pad up/down: speed   X: save   B: undo change");
+        telemetry.addLine("D-pad up/down: speed   left/right: aim   X: save   B: undo speed");
         telemetry.addData("DISTANCE_IN", DistanceTable.list(DistanceTable.DISTANCE_IN));
         telemetry.addData("TICKS_PER_SEC", DistanceTable.list(DistanceTable.TICKS_PER_SEC));
+        telemetry.addData("ANGLE_DEG", AngleTable.list(AngleTable.ANGLE_DEG));
+        telemetry.addData("AIM_DEG", AngleTable.list(AngleTable.AIM_DEG));
         telemetry.update();
     }
 
@@ -583,8 +596,8 @@ public abstract class BaseTeleOp extends OpMode {
                     HeadingAim.onTarget(aimErrorDeg) ? "  ON TARGET" : "");
             telemetry.addData("Turn rate", "%.0f°/s", Math.toDegrees(follower.velocity().omega));
         } else {
-            telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f%s",
-                    turret.angle(), turret.targetAngle(), turret.trim(),
+            telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f  shot angle %+.0f° (table %+.1f°)%s",
+                    turret.angle(), turret.targetAngle(), turret.trim(), shotAngleDeg, turret.angleAim(),
                     turret.onTarget() ? "  ON TARGET"
                             : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
         }

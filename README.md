@@ -190,6 +190,20 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 The robot only shoots from 33 to 110 in.
 
+### The angle table (aiming from the side)
+
+The robot missed more from the sides than from straight in front of the CELL. `shooting/AngleTable.java` adds extra turret aim for each **shot angle**, in every turret TeleOp and auto.
+
+- **Shot angle:** stand at the robot and look at the CELL. 0° = straight across from it. Positive = the robot is to the right of straight, negative = to the left. Same on both alliances. The TeleOp screen shows it ("shot angle").
+- **AIM_DEG:** extra degrees for the turret. Positive = more to the left, negative = more to the right. All 0 until you measure them.
+
+To measure, in the Distance Table Tuner:
+1. Park at an angle, for example about 30° to one side.
+2. Hold the right bumper. If shots miss to the side, press D-pad left / right (5° a press; the operator's bumpers do 1°) until they go in.
+3. Press **X**. It saves the speed row and, if you used D-pad left / right, the angle row (it replaces any row within 7.5°).
+4. Do about −60°, −30°, 0°, 30° and 60°.
+5. Copy the `ANGLE_DEG` and `AIM_DEG` lines into `AngleTable.java`. Like the distance table, they're lost when the robot is powered off.
+
 ### How the flywheel holds its speed
 
 **In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1000 ticks per second** (the same as Simple TeleOp; it was 1400; 1025 was tried and the team went back to 1000) (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **2140 rpm**). The rule is as simple as it gets:

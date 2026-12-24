@@ -224,6 +224,7 @@ public class Turret {
 
     private double targetAngle = STRAIGHT_DEG;
     private double trim = 0.0;
+    private double angleAim = 0.0;   // from shooting/AngleTable, set every loop
     private double lastAngle = STRAIGHT_DEG;
     private double lastPower = Double.NaN;
     private boolean reachable = true;
@@ -309,6 +310,11 @@ public class Turret {
     /** Shift the aim left (positive) or right (negative) by this many degrees. */
     public void adjustTrim(double degrees) { trim += degrees; }
     public double trim() { return trim; }
+    /** Extra aim from the shot angle table (shooting/AngleTable), degrees; added like the trim. */
+    public void setAngleAim(double degrees) { angleAim = Double.isFinite(degrees) ? degrees : 0.0; }
+    public double angleAim() { return angleAim; }
+    /** Put the driver's trim into the angle table's number and clear it (Distance Table Tuner, X). */
+    public void clearTrim() { trim = 0.0; }
 
     public double targetAngle() { return targetAngle; }
 
@@ -394,7 +400,7 @@ public class Turret {
 
         Pose pivot = pivotPose(robot);
         double fieldAngle = Math.atan2(goal.y() - pivot.y(), goal.x() - pivot.x());
-        double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim;
+        double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim + angleAim;
         targetAngle = chooseAimAngle(desired, current);
 
         double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable,
