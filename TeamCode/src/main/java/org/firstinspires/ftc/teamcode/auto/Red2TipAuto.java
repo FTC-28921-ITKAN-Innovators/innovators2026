@@ -43,27 +43,30 @@ public class Red2TipAuto extends Lm2Auto {
                 RedLm2Auto.START, Action.SHOOT));
         steps.add(step("Over The HIVE's Corner Into The Side Wall FLOWER (mech down, intake: take its POLLEN)",
                 curve(RedLm2Auto.START, new Pose(38.5, 17.5), new Pose(40.5, 45), RedLm2Auto.P3)
-                        .constant(Math.toRadians(180)),
+                        .heading(Interpolator.piecewise()   // spin half a turn first, so the intake (the back) leads
+                        .until(0.15, Interpolator.linear(Math.toRadians(180), Math.toRadians(270)))
+                        .until(0.3, Interpolator.linear(Math.toRadians(270), Math.toRadians(0)))
+                        .until(1, Interpolator.constant(Math.toRadians(0)))),
                 Action.FLOWER_DOWN, Action.INTAKE));
         steps.add(step("Back Off It, Turning, Down Beside The HIVE",
                 curve(RedLm2Auto.P3, new Pose(37.5, 45), new Pose(34, 61.5), RedLm2Auto.P4)
                         .heading(Interpolator.piecewise()
-                        .until(0.026, Interpolator.constant(Math.toRadians(180)))
-                        .until(0.064, Interpolator.linear(Math.toRadians(180), Math.toRadians(177.2)))
-                        .until(0.103, Interpolator.linear(Math.toRadians(177.2), Math.toRadians(168.8)))
-                        .until(0.414, Interpolator.linear(Math.toRadians(168.8), Math.toRadians(101.2)))
-                        .until(0.466, Interpolator.linear(Math.toRadians(101.2), Math.toRadians(92.8)))
-                        .until(0.512, Interpolator.linear(Math.toRadians(92.8), Math.toRadians(90)))
-                        .until(1, Interpolator.constant(Math.toRadians(90)))),
+                        .until(0.026, Interpolator.constant(Math.toRadians(0)))
+                        .until(0.064, Interpolator.linear(Math.toRadians(0), Math.toRadians(357.2)))
+                        .until(0.103, Interpolator.linear(Math.toRadians(357.2), Math.toRadians(348.8)))
+                        .until(0.414, Interpolator.linear(Math.toRadians(348.8), Math.toRadians(281.2)))
+                        .until(0.466, Interpolator.linear(Math.toRadians(281.2), Math.toRadians(272.8)))
+                        .until(0.512, Interpolator.linear(Math.toRadians(272.8), Math.toRadians(270)))
+                        .until(1, Interpolator.constant(Math.toRadians(270)))),
                 Action.FLOWER_UP, Action.INTAKE));
         steps.add(step("Round The HIVE's Corner Into The FLOWER Spot: shoot the POLLEN (tip 2, bottom CELL)",
                 curve(RedLm2Auto.P4, new Pose(34, 109.5), new Pose(38.5, 116.5), RedLm2Auto.P5)
-                        .constant(Math.toRadians(90)),
+                        .constant(Math.toRadians(270)),
                 Action.INTAKE, Action.SHOOT));
-        steps.add(step("Park: Up Beside The HIVE, turning to face the wall",
+        steps.add(step("Park: Up Beside The HIVE, turning, intake toward the wall",
                 curve(RedLm2Auto.P5, new Pose(32.5, 108.5), new Pose(32.5, 95.5), RedLm2Auto.P9)
                         .heading(Interpolator.piecewise()
-                        .until(1, Interpolator.linear(Math.toRadians(90), Math.toRadians(180)))),
+                        .until(1, Interpolator.linear(Math.toRadians(270), Math.toRadians(0)))),
                 Action.PARK));
         return steps;
     }
