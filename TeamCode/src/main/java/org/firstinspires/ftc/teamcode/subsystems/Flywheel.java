@@ -14,7 +14,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
  * Flywheel on a SWYFT 1:1 motor (6000 RPM free, 28 encoder ticks per rev).
  *
  * Speed control (CONTROL):
- *  - BANG_BANG (in use): one fixed speed, FIXED_TICKS_PER_SEC (1000 ticks/s, about 2140 rpm), from
+ *  - BANG_BANG (in use): one fixed speed, FIXED_TICKS_PER_SEC (1025 ticks/s, about 2200 rpm; was 1000), from
  *    Start to the end of the match, in every TeleOp and auto. Full power while the wheel is slower
  *    than that, motor off (coasting) while it is faster. The shot table's speed, the idle speed and
  *    the D-pad adjustment are all ignored; feeding waits until the wheel is within
@@ -38,9 +38,9 @@ public class Flywheel {
 
     /**
      * BANG_BANG only: the one speed the wheel holds all match, in encoder ticks per second (what
-     * motor.getVelocity() returns). 1000 ticks/s x 60 / 28 ticks per rev = about 2140 rpm.
+     * motor.getVelocity() returns). 1025 ticks/s x 60 / 28 ticks per rev = about 2200 rpm.
      */
-    public static double FIXED_TICKS_PER_SEC = 1000.0;
+    public static double FIXED_TICKS_PER_SEC = 1025.0;
 
     // ---- HYBRID control. Placeholders: tune with the Flywheel Idle Test (hold A) ----
     /** Full power while the wheel is more than this many rpm under the target. */

@@ -54,6 +54,11 @@ public abstract class Lm2Auto extends OpMode {
      * balls doesn't use it up.
      */
     public static double FEED_SEC = 2.5;
+    /**
+     * Intake power while feeding balls into the flywheel in auto. Lower = balls go in slower, one
+     * at a time (TeleOp uses Intake.FEED_POWER, 0.8). The team asked for slower feeding in auto.
+     */
+    public static double AUTO_FEED_POWER = 0.5;
     /** Give up on a shot after this long (e.g. never on target or at speed), seconds. */
     public static double SHOOT_TIMEOUT_SEC = 5.0;
     /** At a FLOWER (a step with the mech down): sit still this long with the intake on, seconds. */
@@ -402,7 +407,7 @@ public abstract class Lm2Auto extends OpMode {
         feeding = blocker.fullyOpen() && (ready || (feeding && !hold && aimed));
 
         if (feeding) {
-            intake.feed();
+            intake.feed(AUTO_FEED_POWER);
             fedSec += dt;
         } else {
             intake.stop();

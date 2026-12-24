@@ -42,6 +42,15 @@ public class Intake {
     public void intake() { set(State.INTAKING); }
     public void outtake() { set(State.OUTTAKING); }
     public void feed() { set(State.FEEDING); }
+    /** Feed at this power instead of FEED_POWER (the autos feed slower). */
+    public void feed(double power) {
+        state = State.FEEDING;
+        if (power != lastPower) {
+            left.setPower(power);
+            right.setPower(power);
+            lastPower = power;
+        }
+    }
     public void stop() { set(State.STOPPED); }
 
     public State state() { return state; }
