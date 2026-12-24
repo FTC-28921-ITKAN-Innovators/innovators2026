@@ -277,7 +277,6 @@ public abstract class Lm2Auto extends OpMode {
             case CLEARING:
                 if (phaseTimer.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
                     blocker.close();
-                    if (flower.atPositionB()) flower.toggle();   // mech back up after the shot (the next step lowers it again if it wants)
                     startStep(index + 1);
                 }
                 break;
@@ -383,7 +382,6 @@ public abstract class Lm2Auto extends OpMode {
         shootSpot = pose;
         intake.stop();
         blocker.open();
-        if (!flower.atPositionB()) flower.toggle();   // flower mech down while shooting (the team asked)
     }
 
     /** Same rule as TeleOp: feed only with a possible shot, the speed in the band and the shooter on target. */
