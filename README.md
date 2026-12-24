@@ -301,7 +301,7 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 
 **The intake is on the robot's back** (the end opposite the code's "front"). Every path heading is turned half a turn from the visualizer files, so the intake leads on every pickup. The robot starts exactly as before, then spins half a turn in the first part of its first path. The `.pp` files in `paths/` still have the old headings: add 180° to each if you redraw from them. Without the turret the robot now turns about half a turn at each shooting spot, so those shots take longer. Not run on the robot yet.
 
-**At the start** every path auto sits still for `START_WAIT_SEC` (3 s, in `auto/Lm2Auto.java`) while the flywheel spins up, then begins step 1. **Flower mech:** it goes down at the start of each FLOWER pickup (side wall and end wall) and back up at the start of the next step. **Feeding in auto is slower** than TeleOp: the intake pushes balls in at `AUTO_FEED_POWER` (0.5) instead of 0.8, so they go out one at a time. At each FLOWER the robot stays still for `FLOWER_WAIT_SEC` (1.5 s) with the intake on, to take all the POLLEN, before it shoots or drives on.
+**At the start** every path auto sits still for `START_WAIT_SEC` (3 s, in `auto/Lm2Auto.java`) while the flywheel spins up, then begins step 1. **Flower mech:** it goes down at the start of the first FLOWER pickup (side wall) and stays down until after the 2nd FLOWER (end wall), then comes back up at the start of the next step. **Feeding in auto is slower** than TeleOp: the intake pushes balls in at `AUTO_FEED_POWER` (0.5) instead of 0.8, so they go out one at a time. At each FLOWER the robot stays still for `FLOWER_WAIT_SEC` (1.5 s) with the intake on, to take all the POLLEN, before it shoots or drives on.
 
 **Before INIT:** place the robot on the path file's start point, facing the start heading. Telemetry shows both during INIT. The robot starts **sideways** along the wall with the turret **straight** (out the right side), so the turret faces the HIVE. That's the same for the turret and no-turret versions. The turret versions zero the turret there at INIT (TeleOp keeps that zero), and telemetry shows how far straight is from the HIVE's centre (about 2° on blue, 0° on red).
 
@@ -312,8 +312,8 @@ There are four in the Autonomous list on the Driver Station. They follow the pat
 | 1 | Garden line | intake on | |
 | 2 | Straight back to the rear spot | intake on | **shoot** (the GARDEN) |
 | 3 | Over the HIVE's corner into the side wall FLOWER | flower mech down, intake on (blocker shut) | |
-| 4 | Back off it, turning, down beside the HIVE | flower mech back up, intake on | |
-| 5 | Round the HIVE's corner into the FLOWER spot | intake on | **shoot** (the side wall FLOWER's POLLEN) |
+| 4 | Back off it, turning, down beside the HIVE | flower mech stays down, intake on | |
+| 5 | Round the HIVE's corner into the FLOWER spot | flower mech still down, intake on | **shoot** (the side wall FLOWER's POLLEN) |
 | 6 | Straight into the end wall FLOWER | flower mech down, intake on | **shoot** |
 | 7 | Out of the FLOWER into the LOADING ZONE | flower mech back up, intake on | |
 | 8 | Back out to the FLOWER spot | intake on | **shoot** (the partner's) |

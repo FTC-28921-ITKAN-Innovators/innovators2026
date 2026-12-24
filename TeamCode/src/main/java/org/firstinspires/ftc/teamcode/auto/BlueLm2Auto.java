@@ -74,7 +74,7 @@ public class BlueLm2Auto extends Lm2Auto {
                         .until(0.466, Interpolator.linear(Math.toRadians(101.2), Math.toRadians(92.8)))
                         .until(0.512, Interpolator.linear(Math.toRadians(92.8), Math.toRadians(90)))
                         .until(1, Interpolator.constant(Math.toRadians(90)))),
-                Action.FLOWER_UP, Action.INTAKE));
+                Action.INTAKE));   // flower mech stays down (the team asked)
         steps.add(step("Round The HIVE's Corner Into The FLOWER Spot: shoot the side wall FLOWER's POLLEN",
                 curve(P4, new Pose(107.5, 32), new Pose(103, 25), P5)
                         .constant(Math.toRadians(90)),

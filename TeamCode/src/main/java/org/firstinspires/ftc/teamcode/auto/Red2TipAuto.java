@@ -61,7 +61,7 @@ public class Red2TipAuto extends Lm2Auto {
                         .until(0.466, Interpolator.linear(Math.toRadians(281.2), Math.toRadians(272.8)))
                         .until(0.512, Interpolator.linear(Math.toRadians(272.8), Math.toRadians(270)))
                         .until(1, Interpolator.constant(Math.toRadians(270)))),
-                Action.FLOWER_UP, Action.INTAKE));
+                Action.INTAKE));   // flower mech stays down (the team asked)
         steps.add(step("Round The HIVE's Corner Into The FLOWER Spot: shoot the POLLEN (tip 2, bottom CELL)",
                 curve(RedLm2Auto.P4, new Pose(34, 109.5), new Pose(38.5, 116.5), RedLm2Auto.P5)
                         .constant(Math.toRadians(270)),
