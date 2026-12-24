@@ -138,6 +138,26 @@ public class Turret {
     public static double SPEED_FIX = 0.0;
     /** Closer than this, with the aim and the turret both still: servos off, so it sits still instead of buzzing. */
     public static double HOLD_DEG = 1.0;
+
+    /** Coast (no push) when the turret is already moving at the aim fast enough to slide onto it. */
+    public static boolean COAST_IN = true;
+    /**
+     * Last few degrees: closer than NUDGE_DEG and nearly still, the turret gets short pushes
+     * (NUDGE_ON_SEC at START_POWER, then NUDGE_WAIT_SEC off to stop and look) instead of a steady
+     * push, which jumps past the aim and wobbles. 0 = off.
+     */
+    public static double NUDGE_DEG = 8.0;
+    public static double NUDGE_ON_SEC = 0.02;
+    public static double NUDGE_WAIT_SEC = 0.10;
+    /**
+     * The nudge learns: one that moved less than 40% of the way (or NUDGE_MOVED_DEG) makes the next 1.5x longer (up to
+     * NUDGE_ON_MAX_SEC) and NUDGE_BOOST_STEP stronger (up to UNSTICK_MAX); one that went past the
+     * aim makes the next shorter (down to NUDGE_ON_MIN_SEC).
+     */
+    public static double NUDGE_MOVED_DEG = 0.3;
+    public static double NUDGE_ON_MIN_SEC = 0.01;
+    public static double NUDGE_ON_MAX_SEC = 0.15;
+    public static double NUDGE_BOOST_STEP = 0.01;
     /** Below this speed (deg/s) the turret counts as standing still and gets START_POWER to break free. */
     public static double STANDING_DEG_PER_SEC = 4.0;
     /**
@@ -402,6 +422,44 @@ public class Turret {
             if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
         }
 
+        // Nudge: a few degrees off and nearly still. The servos can't turn slowly (once they break
+        // free they jump to over 100 deg/s), so a steady push here overshoots and it wobbles.
+        // Instead: one short push, let go, wait for it to stop, look again.
+        boolean nudgeZone = NUDGE_DEG > 0.0 && Math.abs(err) < NUDGE_DEG
+                && Math.abs(Math.toDegrees(robotOmega)) < STANDING_DEG_PER_SEC
+                && Math.abs(aimRateDegPerSec) < STANDING_DEG_PER_SEC;
+        boolean nudgeable = nudgeZone && Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC;
+        if (t < nudgeUntilSec && Math.signum(err) != nudgeDir) {
+            nudgeUntilSec = t;   // already past the aim: stop pushing
+        }
+        if (t < nudgeUntilSec) {
+            power = nudgePower();
+        } else if (t < nudgeWaitUntilSec && Math.abs(err) < NUDGE_DEG) {
+            power = 0.0;
+        } else if (nudgeable) {
+            // Learn from the last nudge: didn't move = push longer and harder; went past = shorter.
+            if (nudgeDir != 0.0 && t - nudgeWaitUntilSec < 0.5) {
+                double moved = Math.abs(current - nudgeStartAngle);
+                if (moved < Math.max(NUDGE_MOVED_DEG, 0.4 * nudgeStartErr)) {
+                    nudgeOnSec = Math.min(NUDGE_ON_MAX_SEC, nudgeOnSec * 1.5);
+                    nudgeBoost = Math.min(UNSTICK_MAX, nudgeBoost + NUDGE_BOOST_STEP);
+                } else if (Math.signum(err) != nudgeDir && Math.abs(err) > HOLD_DEG) {
+                    nudgeOnSec = Math.max(NUDGE_ON_MIN_SEC, nudgeOnSec * 0.5);
+                    nudgeBoost *= 0.5;
+                }
+            }
+            nudgeDir = Math.signum(err);
+            nudgeStartAngle = current;
+            nudgeStartErr = Math.abs(err);
+            nudgeUntilSec = t + nudgeOnSec;
+            nudgeWaitUntilSec = nudgeUntilSec + NUDGE_WAIT_SEC;
+            power = nudgePower();
+            nudges++;
+        } else if (nudgeZone && (Math.abs(velocity) >= STANDING_DEG_PER_SEC || Math.abs(err) <= HOLD_DEG)) {
+            power = 0.0;   // still sliding from the last push (or close enough): let it stop first
+        }
+        if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
+
         // Rest: pushing but not moving for too long = stalled. Turn off for a moment, then try again.
         if (t < restUntilSec && power != 0.0 && Math.signum(power) != restDir) {
             restUntilSec = t;   // the aim wants the other way: stop resting
@@ -436,6 +494,16 @@ public class Turret {
     public boolean isOutsideLimits() { return outsideLimits; }
 
     private double stuckSec = 0.0, unstick = 0.0;
+    private double nudgeUntilSec = -1.0, nudgeWaitUntilSec = -1.0, nudgeDir = 0.0, nudgeStartAngle = 0.0, nudgeStartErr = 0.0;
+    private double nudgeOnSec = NUDGE_ON_SEC, nudgeBoost = 0.0;
+
+    private double nudgePower() {
+        return nudgeDir * ((nudgeDir > 0 ? START_POWER_LEFT : START_POWER_RIGHT) + nudgeBoost);
+    }
+    private int nudges = 0;
+
+    /** How many short final pushes (nudges) the turret has made, for telemetry and tests. */
+    public int nudgeCount() { return nudges; }
     private double pushSinceSec = 0.0, pushStartAngle = 0.0, restUntilSec = 0.0;
     private int resting = 0, restsInARow = 0;
     private double restDir = 0.0;
@@ -471,6 +539,12 @@ public class Turret {
         double slide = stopDistance(Math.abs(closing)) + Math.abs(closing) * loopSec;
         double afterSlide = error - Math.copySign(slide, closing);
         double catchUp = Range.clip(AIM_GAIN * afterSlide, -AIM_MAX_SPEED, AIM_MAX_SPEED);
+        if (COAST_IN && Math.abs(closing) >= STANDING_DEG_PER_SEC && Math.signum(closing) == Math.signum(error)
+                && Math.signum(afterSlide) != Math.signum(error)) {
+            // Moving toward the aim and it will slide far enough on its own: let go and coast.
+            // Pushing back here only makes it bounce off the far side (the wobble).
+            return powerForSpeed(follow, false);
+        }
         double want = follow + catchUp;
         boolean standing = Math.abs(turretDegPerSec) < STANDING_DEG_PER_SEC;
         return powerForSpeed(want, standing) + SPEED_FIX * (want - turretDegPerSec);
