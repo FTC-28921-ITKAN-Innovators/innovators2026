@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.auto;
 
 import static com.pedropathing.api.Paths.curve;
+import static com.pedropathing.api.Paths.line;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.interpolator.Interpolator;
@@ -18,9 +19,11 @@ import java.util.List;
  *   2. Into the side wall FLOWER (mech down, intake) and take its POLLEN.
  *   3. Down beside the HIVE and round its corner to LM2's FLOWER spot, then shoot into the
  *      other CELL, now raised (bottom): tip 2.
- *   4. Park beside the HIVE, like LM2.
+ *   4. Straight into the end wall FLOWER (the 2nd FLOWER), take its POLLEN and shoot it into
+ *      the bottom CELL too, so tip 2 gets enough balls.
+ *   5. Park beside the HIVE, like LM2.
  * The paths are Red LM2's own (paths/red_lm2_turret.pp), the same points as RedLm2Auto; only
- * the GARDEN pickup and the second FLOWER trip are left out. How many balls tip the HIVE is not
+ * the GARDEN pickup and the LOADING ZONE trip are left out. How many balls tip the HIVE is not
  * modelled: each SHOOT feeds for Lm2Auto.FEED_SEC. Not run on the robot.
  */
 @Autonomous(name = "Red 2 Tip", group = "Red")
@@ -63,8 +66,12 @@ public class Red2TipAuto extends Lm2Auto {
                 curve(RedLm2Auto.P4, new Pose(34, 109.5), new Pose(38.5, 116.5), RedLm2Auto.P5)
                         .constant(Math.toRadians(270)),
                 Action.INTAKE, Action.SHOOT));
+        steps.add(step("Straight Into The End Wall FLOWER (the 2nd one): take its POLLEN, shoot it (tip 2, bottom CELL)",
+                line(RedLm2Auto.P5, RedLm2Auto.P6)
+                        .constant(Math.toRadians(270)),
+                Action.INTAKE, Action.SHOOT));
         steps.add(step("Park: Up Beside The HIVE, turning, intake toward the wall",
-                curve(RedLm2Auto.P5, new Pose(32.5, 108.5), new Pose(32.5, 95.5), RedLm2Auto.P9)
+                curve(RedLm2Auto.P6, new Pose(32.5, 108.5), new Pose(32.5, 95.5), RedLm2Auto.P9)
                         .heading(Interpolator.piecewise()
                         .until(1, Interpolator.linear(Math.toRadians(270), Math.toRadians(0)))),
                 Action.PARK));
