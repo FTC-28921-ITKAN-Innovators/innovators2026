@@ -52,7 +52,8 @@ import java.util.Locale;
  *   D-pad left / right  turret aim 5 degrees left / right (big steps)
  *   Back (Share)        clear a turret fault
  *   Left stick button   precision driving (hold to slow down)
- *   Right stick button  HOLD 1 s: re-zero turret (turret must be straight, out the right side)
+ *   Right stick button  HOLD: turret goes limp. Push it straight out the right side by hand,
+ *                       then let go (after at least 1 s) = re-zeroed there
  *   X                   auto-hold on/off
  *   Options (Start)     reset the heading: point the robot's FRONT straight down the field
  *                       (away from your drivers), then press. The robot now knows which way
@@ -310,7 +311,7 @@ public abstract class BaseTeleOp extends OpMode {
             follower.update();
             pose = follower.pose();
             shot = shotCalculator.solve(pose, goal);
-            if (simpleShoot()) turret.stop();   // no auto-aim: the turret stays where it is
+            if (simpleShoot() || gamepad1.right_stick_button) turret.stop();   // no auto-aim, or limp to re-zero by hand
             else turret.update(pose, follower.velocity().omega, shot.aimPoint, shot.aimRateDegPerSec);
         }
         if (saveRow && Double.isFinite(shot.distanceIn)) {
@@ -374,14 +375,21 @@ public abstract class BaseTeleOp extends OpMode {
 
         // Turret
         if (back) { turret.clearFault(); gamepad1.rumble(RUMBLE_MS); }
-        if (!gamepad1.right_stick_button) {
+        // Re-zero: hold the right stick button = turret servos off (limp), push it straight out the
+        // right side by hand, let go = zeroed there. Held under REZERO_HOLD_SEC = nothing happens.
+        if (gamepad1.right_stick_button) {
+            if (!rezeroDone && rezeroHeld.seconds() >= REZERO_HOLD_SEC) {
+                rezeroDone = true;            // held long enough: zero when it's let go
+                gamepad1.rumble(200);
+            }
+        } else {
+            if (rezeroDone) {
+                turret.zero();
+                for (LynxModule hub : hubs) hub.clearBulkCache();   // read the count fresh next loop
+                gamepad1.rumble(400);
+            }
             rezeroHeld.reset();
             rezeroDone = false;
-        } else if (!rezeroDone && rezeroHeld.seconds() >= REZERO_HOLD_SEC) {
-            turret.zero();
-            for (LynxModule hub : hubs) hub.clearBulkCache();   // read the count fresh next loop
-            rezeroDone = true;
-            gamepad1.rumble(400);
         }
         // Turret aim: driver's D-pad moves it in big steps, operator's bumpers in small ones
         if (gamepad1.dpadLeftWasPressed()) turret.adjustTrim(Turret.TRIM_STEP_DEG);
@@ -538,6 +546,11 @@ public abstract class BaseTeleOp extends OpMode {
     private void addTelemetry(Pose pose, ShotCalculator.Solution shot) {
         if (turret != null && turret.fault() != null) {
             telemetry.addLine("!! TURRET STOPPED: " + turret.fault());
+        }
+        if (turret != null && !fixedShooter() && gamepad1.right_stick_button) {
+            telemetry.addLine(rezeroDone
+                    ? ">> Turret limp. Push it straight out the RIGHT side, then let go to re-zero"
+                    : ">> Turret limp. Keep holding 1 s to re-zero (let go now = cancel)");
         }
         if (turret != null && turret.isOutsideLimits()) {
             telemetry.addLine("Turret is past a limit: driving back inside");
