@@ -48,10 +48,16 @@ import java.util.Set;
  */
 public abstract class Lm2Auto extends OpMode {
 
-    /** How long to feed balls into the flywheel at each shooting spot, seconds. */
-    public static double FEED_SEC = 1.5;
+    /**
+     * How long to feed balls into the flywheel at each shooting spot, seconds. Only time with the
+     * wheel at speed and the shooter on target counts, so waiting for the wheel to recover between
+     * balls doesn't use it up.
+     */
+    public static double FEED_SEC = 2.5;
     /** Give up on a shot after this long (e.g. never on target or at speed), seconds. */
-    public static double SHOOT_TIMEOUT_SEC = 3.0;
+    public static double SHOOT_TIMEOUT_SEC = 5.0;
+    /** At a FLOWER (a step with the mech down): sit still this long with the intake on, seconds. */
+    public static double FLOWER_WAIT_SEC = 1.5;
     /** After feeding: wait this long before closing the blocker, so the last ball gets through. */
     public static double BLOCKER_CLOSE_DELAY_SEC = 0.2;
     /** At the start: sit still this long while the flywheel spins up, then begin step 1, seconds. */
@@ -119,7 +125,7 @@ public abstract class Lm2Auto extends OpMode {
         return false;
     }
 
-    private enum Phase { WAITING, DRIVING, SHOOTING, CLEARING, DONE }
+    private enum Phase { WAITING, DRIVING, COLLECTING, SHOOTING, CLEARING, DONE }
 
     private List<LynxModule> hubs;
     private Follower follower;
@@ -241,7 +247,18 @@ public abstract class Lm2Auto extends OpMode {
                 if (phaseTimer.seconds() >= START_WAIT_SEC) startStep(0);
                 break;
             case DRIVING:
-                if (!follower.isBusy() || phaseTimer.seconds() > PATH_TIMEOUT_SEC) {
+                if ((!follower.isBusy() || phaseTimer.seconds() > PATH_TIMEOUT_SEC)
+                        && current().actions.contains(Action.FLOWER_DOWN) && FLOWER_WAIT_SEC > 0.0) {
+                    // At the FLOWER: stay a moment with the intake on to take all its POLLEN
+                    follower.hold(current().endPose());
+                    phase = Phase.COLLECTING;
+                    phaseTimer.reset();
+                    break;
+                }
+                // fall through: same as COLLECTING once the wait is over
+            case COLLECTING:
+                if (phase == Phase.COLLECTING ? phaseTimer.seconds() >= FLOWER_WAIT_SEC
+                        : (!follower.isBusy() || phaseTimer.seconds() > PATH_TIMEOUT_SEC)) {
                     if (current().actions.contains(Action.SHOOT)) {
                         beginShooting(pose);
                     } else {
