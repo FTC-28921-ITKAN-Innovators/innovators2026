@@ -33,7 +33,7 @@ public class OneFileTeleOp extends OpMode {
 
     static final double INTAKE_POWER = 1.0;
     static final double OUTTAKE_POWER = -0.8;
-    static final double FEED_POWER = 0.8;       // intake speed while shooting
+    static final double FEED_POWER = 0.7;       // intake speed while shooting
 
     DcMotor fl, bl, fr, br, in1, in2;
     DcMotorEx shooter;

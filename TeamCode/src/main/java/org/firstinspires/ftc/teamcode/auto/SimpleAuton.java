@@ -35,7 +35,7 @@ public class SimpleAuton extends LinearOpMode {
     static final double SPINUP_TIMEOUT_SEC = 3.0;
     /** How long to feed the balls in, seconds. */
     static final double FEED_SEC = 3.0;
-    static final double FEED_POWER = 0.8;
+    static final double FEED_POWER = 0.7;
     /** The gate opens first. The intake / transfer starts this long after, seconds. */
     static final double GATE_OPEN_DELAY_SEC = 0.3;
 

@@ -18,7 +18,7 @@ public class Intake {
 
     public static double INTAKE_POWER = 1.0;
     public static double OUTTAKE_POWER = -0.8;
-    public static double FEED_POWER = 0.8;   // pushing POLLEN into the flywheel
+    public static double FEED_POWER = 0.7;   // pushing POLLEN into the flywheel (was 0.8; the team asked for 0.7)
 
     public enum State { STOPPED, INTAKING, OUTTAKING, FEEDING }
 

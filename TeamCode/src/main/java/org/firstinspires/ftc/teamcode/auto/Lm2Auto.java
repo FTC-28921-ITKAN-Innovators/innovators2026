@@ -58,9 +58,9 @@ public abstract class Lm2Auto extends OpMode {
     public static double FLOWER_FEED_SEC = 4.0;
     /**
      * Intake power while feeding balls into the flywheel in auto. Lower = balls go in slower, one
-     * at a time (TeleOp uses Intake.FEED_POWER, 0.8). The team asked for slower feeding in auto.
+     * at a time. 0.7, the same as Intake.FEED_POWER in TeleOp (the team asked).
      */
-    public static double AUTO_FEED_POWER = 0.5;
+    public static double AUTO_FEED_POWER = 0.7;
     /** Give up on a shot after this long (e.g. never on target or at speed), seconds. */
     public static double SHOOT_TIMEOUT_SEC = 5.0;
     /** Same, at the 2nd (end wall) FLOWER. */
