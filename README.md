@@ -68,7 +68,7 @@ The main buttons (intake, shoot, ramp up, flower, A, D-pad up / down) are the **
 | A | **Restart the flywheel** if it shut itself off (telemetry shows "FLYWHEEL OFF"). No robot restart needed. The flywheel only spins while you hold shoot or ramp up: **no idle** (the team asked, to save battery). When you let go it coasts to a stop, so each volley spins up from slow again (about 1.3 s from a stop) |
 | D-pad up / down | Flywheel speed +50 / -50 ticks per second on top of the fixed 1000 (or the [distance table](#the-distance-table) when it's on). B resets it |
 | B | Reset the flywheel speed adjustment to 0 |
-| D-pad left / right | Turret aim 5° left / right per press (big steps) |
+| D-pad left / right | Nothing in match TeleOps (turret trim is off, `BaseTeleOp.TURRET_TRIM_BUTTONS`; the Distance Table Tuner still uses it, 5° a press) |
 | Back (Share on a PS pad) | Clear a turret fault |
 | Right stick button (hold) | Re-zero the turret: while you hold it the turret goes limp. Push it straight out the right side by hand, then let go (after at least 1 s; it rumbles at 1 s). Let go sooner = nothing changes |
 | Left stick button (hold) | Precision driving (slow) |

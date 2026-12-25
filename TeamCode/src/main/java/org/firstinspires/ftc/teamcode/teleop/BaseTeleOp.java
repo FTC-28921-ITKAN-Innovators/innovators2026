@@ -190,6 +190,9 @@ public abstract class BaseTeleOp extends OpMode {
      */
     public static boolean USE_DISTANCE_TABLE = true;
 
+    /** false = the D-pad left/right and operator bumpers don't trim the turret in TeleOp (tuner still can). */
+    public static boolean TURRET_TRIM_BUTTONS = false;
+
     /** The turret TeleOps set the flywheel speed here (D-pad = ticks/s on top). */
     private boolean distanceSpeed() {
         return !fixedShooter() && !simpleShoot();
@@ -400,7 +403,10 @@ public abstract class BaseTeleOp extends OpMode {
             rezeroHeld.reset();
             rezeroDone = false;
         }
-        // Turret aim: driver's D-pad moves it in big steps, operator's bumpers in small ones
+        // Turret aim: driver's D-pad moves it in big steps, operator's bumpers in small ones.
+        // Off in match TeleOps (team: a stray press left a 5 degree trim that messed up shots);
+        // the Distance Table Tuner still has it. Trim always starts at 0.
+        if (!TURRET_TRIM_BUTTONS && !tableTuner()) return;
         if (gamepad1.dpadLeftWasPressed()) turret.adjustTrim(Turret.TRIM_STEP_DEG);
         if (gamepad1.dpadRightWasPressed()) turret.adjustTrim(-Turret.TRIM_STEP_DEG);
         if (gamepad2.leftBumperWasPressed()) turret.adjustTrim(Turret.FINE_TRIM_STEP_DEG);

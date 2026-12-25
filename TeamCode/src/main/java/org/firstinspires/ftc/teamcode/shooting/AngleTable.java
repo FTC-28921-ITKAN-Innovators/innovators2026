@@ -24,11 +24,11 @@ public final class AngleTable {
     private AngleTable() {}
 
     /** Shot angles, degrees, smallest first. */
-    // -32: measured with the Distance Table Tuner, Dec 24 2026 (red). The others are not measured yet.
+    // All 0 (team, Dec 24 2026: test with no extra aim). The tuner had saved -8.7 at -32 deg.
     public static double[] ANGLE_DEG = {-60, -32, 0, 30, 60};
 
     /** Extra turret aim at that angle, degrees. Same length as ANGLE_DEG. */
-    public static double[] AIM_DEG = {0, -8.7, 0, 0, 0};
+    public static double[] AIM_DEG = {0, 0, 0, 0, 0};
 
     /** A saved point replaces any row closer than this, degrees. */
     private static final double SAME_ROW_DEG = 7.5;
