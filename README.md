@@ -102,7 +102,7 @@ The shot table is worked out for a raised CELL's mouth. If the CELL in your half
 
 | Input | Action |
 | --- | --- |
-| Left / right bumper | Turret aim 1° left / right per press (fine steps; the driver's D-pad does 5°) |
+| Left / right bumper | Nothing in match TeleOps (turret trim is off; the Distance Table Tuner still uses it, 1° a press) |
 
 The driver and the operator both change the same aim adjustment, which shows on telemetry as `trim`. The turret keeps tracking the goal with that adjustment applied.
 
