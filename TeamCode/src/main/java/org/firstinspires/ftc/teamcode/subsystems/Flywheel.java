@@ -101,6 +101,19 @@ public class Flywheel {
      */
     public static double FEED_STOP_DROP_RPM = 50.0;   // was 80: a couple still went short
     public static double FEED_START_RPM = 15.0;       // was 40: wait until it is fully back up
+    /**
+     * Bang-bang: no ball goes while the wheel is more than this over its speed (was 200). Team: in
+     * one burst from one spot, some balls went over and some under, so every ball should leave at
+     * the same speed.
+     */
+    public static double FEED_MAX_OVER_RPM = 40.0;
+    /**
+     * Bang-bang switches on the quick speed (middle of the last 3 reads) instead of the slow spike
+     * filter (2nd highest of 7, which sees a ball's drop about 6 loops late and reads high). The
+     * wheel recovers sooner and swings less around its speed. false = the old way. It may shoot a
+     * little harder at the same setting: D-pad down if everything goes long.
+     */
+    public static boolean BANG_ON_QUICK = true;
 
     /**
      * Fixed flywheel speed for the "(simple shoot)" TeleOps (no distance table, no aiming).
@@ -229,6 +242,38 @@ public class Flywheel {
     private int quickCount = 0, quickNext = 0;
     private double quickTps = 0.0;
 
+    // Shot log: the wheel's top speed just before each ball's drop, so the team can see whether
+    // the balls leave at the same speed (newest first, rpm).
+    private final double[] shotRpms = new double[4];
+    private int shotCount = 0;
+    private double shotPeak = 0.0;
+    private boolean shotArmed = false;
+
+    private void logShots() {
+        double q = quickRpm();
+        if (!(targetRpm > 0)) { shotArmed = false; return; }
+        if (q >= targetRpm - FEED_START_RPM) {
+            if (!shotArmed) shotPeak = q;
+            shotArmed = true;
+            shotPeak = Math.max(shotPeak, q);
+        } else if (shotArmed && q < targetRpm - FEED_STOP_DROP_RPM) {
+            System.arraycopy(shotRpms, 0, shotRpms, 1, shotRpms.length - 1);
+            shotRpms[0] = shotPeak;
+            shotCount++;
+            shotArmed = false;
+        }
+    }
+
+    /** "2160 2140 2190 2150": the wheel speed (rpm) as each of the last 4 balls left, newest first. */
+    public String shotLog() {
+        if (shotCount == 0) return "no shots yet";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(shotCount, shotRpms.length); i++) b.append(String.format(java.util.Locale.US, "%.0f  ", shotRpms[i]));
+        double lo = Double.MAX_VALUE, hi = 0;
+        for (int i = 0; i < Math.min(shotCount, shotRpms.length); i++) { lo = Math.min(lo, shotRpms[i]); hi = Math.max(hi, shotRpms[i]); }
+        return b.append(String.format(java.util.Locale.US, "(spread %.0f)", hi - lo)).toString();
+    }
+
     /** Quick speed for feeding: the middle of the last 3 reads (one spike can't fool it). */
     private void updateQuick(double rawTps) {
         double max = MAX_MOTOR_RPM * TICKS_PER_REV / 60.0 / GEAR_RATIO;
@@ -248,7 +293,7 @@ public class Flywheel {
     public boolean feedStart() {
         return enabled && !encoderFault && targetRpm > 0
                 && quickRpm() >= targetRpm - FEED_START_RPM
-                && quickRpm() <= targetRpm + 2 * READY_TOLERANCE_RPM;
+                && quickRpm() <= targetRpm + FEED_MAX_OVER_RPM;
     }
 
     /** Bang-bang: a ball just slowed the wheel (or it's way off): stop pushing balls in. */
@@ -261,6 +306,7 @@ public class Flywheel {
     private void run(double wantedRpm) {
         double rawTps = motor.getVelocity();   // once per loop: the filter counts loops
         updateQuick(rawTps);
+        logShots();
         filteredTps = FILTER_ENCODER
                 ? velocityFilter.update(rawTps, MAX_MOTOR_RPM * TICKS_PER_REV / 60.0 / GEAR_RATIO)
                 : rawTps;
@@ -303,7 +349,7 @@ public class Flywheel {
         if (CONTROL == Control.BANG_BANG) {
             leaveVelocityMode();
             // Full power while slower than the fixed speed, off (coast) while faster
-            setPower(bangBangPower(filteredTps, bangTicks()));
+            setPower(bangBangPower(BANG_ON_QUICK ? quickTps : filteredTps, bangTicks()));
         } else if (CONTROL == Control.HUB_PIDF) {
             if (!velocityControl) {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);

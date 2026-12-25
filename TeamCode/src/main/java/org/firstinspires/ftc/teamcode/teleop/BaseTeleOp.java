@@ -623,6 +623,7 @@ public abstract class BaseTeleOp extends OpMode {
             telemetry.addData("Flywheel speed", "%.0f ticks/s (fixed %.0f %+.0f)",
                     Flywheel.FIXED_TICKS_PER_SEC + ticksTrim, Flywheel.FIXED_TICKS_PER_SEC, ticksTrim);
         }
+        telemetry.addData("Ball speeds (rpm)", flywheel.shotLog());
         if (rampHeld()) telemetry.addLine("RAMPING (L1): spinning up, blocker shut");
         if (shot.valid) {
             telemetry.addData("Shot", "%.0f in  %.0f rpm (scores %.0f-%.0f)  lead %+.1f°  robot %.0f in/s",

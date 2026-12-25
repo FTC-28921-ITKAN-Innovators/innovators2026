@@ -176,6 +176,7 @@ public class SimpleTeleOp extends OpMode {
         }
 
         telemetry.addData("Intake", intake.state());
+        telemetry.addData("Ball speeds (rpm)", flywheel.shotLog());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
                 flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : ramping ? "RAMPING (L1)" : "off");
         boolean fault = flywheel.encoderFault();

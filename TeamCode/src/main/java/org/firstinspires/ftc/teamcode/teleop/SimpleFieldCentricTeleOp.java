@@ -196,6 +196,7 @@ public class SimpleFieldCentricTeleOp extends OpMode {
 
         telemetry.addData("Drive", "FIELD-centric: stick up = the intake side at the last reset (Options)");
         telemetry.addData("Intake", intake.state());
+        telemetry.addData("Ball speeds (rpm)", flywheel.shotLog());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
                 flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : ramping ? "RAMPING (L1)" : "off");
         boolean fault = flywheel.encoderFault();

@@ -228,6 +228,7 @@ public abstract class SimpleAlignTeleOp extends OpMode {
                 "%s  error %.1f deg  %s", alliance(), aimErrorDeg, aligning ? (HeadingAim.onTarget(aimErrorDeg)
                         ? "ALIGNED" : "turning") : "off"));
         telemetry.addData("Intake", intake.state());
+        telemetry.addData("Ball speeds (rpm)", flywheel.shotLog());
         telemetry.addData("Flywheel", "%.0f ticks/s (%.0f rpm), %s", flywheel.currentTicksPerSec(),
                 flywheel.currentRpm(), feeding ? "FEEDING" : shooting ? "spinning up" : ramping ? "RAMPING (L1)" : "off");
         boolean fault = flywheel.encoderFault();
