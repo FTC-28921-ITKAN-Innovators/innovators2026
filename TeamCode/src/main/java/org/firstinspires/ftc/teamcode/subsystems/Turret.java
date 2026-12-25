@@ -407,6 +407,14 @@ public class Turret {
         double fieldAngle = Math.atan2(goal.y() - pivot.y(), goal.x() - pivot.x());
         double desired = Math.toDegrees(Angle.normalizeSigned(fieldAngle - robot.heading())) + trim + angleAim;
         targetAngle = chooseAimAngle(desired, current);
+        // Stopwatch for the driver's screen: how long the last aim took, from more than 5 deg off
+        double aimErr = Math.abs(targetAngle - current);
+        if (Double.isNaN(aimStartSec) && aimErr > 5.0) { aimStartSec = t; aimFromDeg = aimErr; }
+        if (!Double.isNaN(aimStartSec) && aimErr <= ON_TARGET_DEG) {
+            lastAimSec = t - aimStartSec;
+            lastAimFromDeg = aimFromDeg;
+            aimStartSec = Double.NaN;
+        }
 
         double power = controlPower(targetAngle - current, velocity, robotOmega, aimRateDegPerSec, reachable,
                 Math.min(dt, 0.05));
@@ -533,6 +541,13 @@ public class Turret {
 
     /** How many short final pushes (nudges) the turret has made, for telemetry and tests. */
     public int nudgeCount() { return nudges; }
+    private double aimStartSec = Double.NaN, aimFromDeg = 0.0, lastAimSec = Double.NaN, lastAimFromDeg = 0.0;
+    /** How long the last aim took (s), from more than 5 deg off to on target; NaN before the first. */
+    public double lastAimSec() { return lastAimSec; }
+    /** How far off that aim started, degrees. */
+    public double lastAimFromDeg() { return lastAimFromDeg; }
+    /** Seconds the aim in progress has taken so far, NaN if on target. */
+    public double aimingForSec() { return Double.isNaN(aimStartSec) ? Double.NaN : now() - aimStartSec; }
     private double pushSinceSec = 0.0, pushStartAngle = 0.0, restUntilSec = 0.0;
     private int resting = 0, restsInARow = 0;
     private double restDir = 0.0;

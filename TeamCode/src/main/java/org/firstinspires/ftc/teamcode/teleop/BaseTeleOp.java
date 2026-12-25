@@ -567,6 +567,16 @@ public abstract class BaseTeleOp extends OpMode {
         if (turret != null && turret.isOutsideLimits()) {
             telemetry.addLine("Turret is past a limit: driving back inside");
         }
+        if (turret != null && !fixedShooter()) {
+            // So the team can tell us how slow the turret really is, and which numbers it runs
+            telemetry.addData("Turret aim time", "last %s from %.0f°%s  nudges %d  rests %d",
+                    Double.isNaN(turret.lastAimSec()) ? "-" : String.format(java.util.Locale.US, "%.2f s", turret.lastAimSec()),
+                    turret.lastAimFromDeg(),
+                    Double.isNaN(turret.aimingForSec()) ? "" : String.format(java.util.Locale.US, " (aiming %.1f s)", turret.aimingForSec()),
+                    turret.nudgeCount(), turret.restCount());
+            telemetry.addData("Turret settings", "%s  gain %.1f  max %.0f°/s",
+                    Turret.tuningNote(), Turret.AIM_GAIN, Turret.AIM_MAX_SPEED);
+        }
         if (turret != null && turret.restCount() > 0) {
             telemetry.addData("Turret stall rests", "%d%s (servos pushed but it didn't move)",
                     turret.restCount(), turret.isResting() ? ", resting now" : "");
