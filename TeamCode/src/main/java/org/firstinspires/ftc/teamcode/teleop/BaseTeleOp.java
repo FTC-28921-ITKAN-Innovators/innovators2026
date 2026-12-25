@@ -184,11 +184,11 @@ public abstract class BaseTeleOp extends OpMode {
     }
 
     /**
-     * false = the turret TeleOps shoot at one fixed speed, Flywheel.FIXED_TICKS_PER_SEC (plus the
-     * D-pad), instead of DistanceTable (the team asked: the table isn't measured yet). The Distance
-     * Table Tuner always uses the table. true = back to the table.
+     * true = the turret TeleOps pick the flywheel speed from DistanceTable (measured Dec 24 2026),
+     * plus the D-pad. false = one fixed speed, Flywheel.FIXED_TICKS_PER_SEC. The Distance Table
+     * Tuner always uses the table.
      */
-    public static boolean USE_DISTANCE_TABLE = false;
+    public static boolean USE_DISTANCE_TABLE = true;
 
     /** The turret TeleOps set the flywheel speed here (D-pad = ticks/s on top). */
     private boolean distanceSpeed() {

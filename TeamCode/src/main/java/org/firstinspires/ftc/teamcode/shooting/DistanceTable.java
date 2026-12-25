@@ -6,9 +6,7 @@ import java.util.TreeMap;
 /**
  * Flywheel speed for each distance, in encoder ticks per second. The turret TeleOps use this.
  *
- * MEASURE THESE ON THE ROBOT and type them in here. The numbers below are only starting guesses,
- * converted from the generated ShotTable (ticks/s = rpm x 28 / 60), which has not been checked
- * on the robot. To measure: park at a distance (Driver Station, "Flywheel speed" line), press
+ * Measured on the robot (Dec 24 2026). Re-measure if the shooter changes. To measure: park at a distance (Driver Station, "Flywheel speed" line), press
  * D-pad up / down until shots go in, and write down the distance and the ticks/s.
  */
 public final class DistanceTable {
@@ -16,10 +14,12 @@ public final class DistanceTable {
     private DistanceTable() {}
 
     /** Inches from the turret to the middle of the CELL mouth, smallest first. */
-    public static double[] DISTANCE_IN = {33, 45, 57, 69, 81, 93, 105};
+    // Measured on the robot with the Distance Table Tuner, Dec 24 2026 (red). 105 in was dropped:
+    // the robot can't get that far on the field. Past 93 in it uses the 93 in speed.
+    public static double[] DISTANCE_IN = {37, 47, 57, 67, 81, 93};
 
     /** Flywheel speed at that distance, ticks per second. Same length as DISTANCE_IN. */
-    public static double[] TICKS_PER_SEC = {1225, 1203, 1274, 1353, 1437, 1530, 1618};
+    public static double[] TICKS_PER_SEC = {969, 1017, 1018, 1049, 1089, 1150};
 
     /** A saved point replaces any row closer than this, inches. */
     private static final double SAME_ROW_IN = 5.0;
