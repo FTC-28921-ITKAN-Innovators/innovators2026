@@ -99,8 +99,8 @@ public class Flywheel {
      * very roughly 100+ rpm (estimate, not measured). Both use a quick speed read (the middle of the
      * last 3 reads), because the spike filter sees a drop about 6 loops late.
      */
-    public static double FEED_STOP_DROP_RPM = 80.0;
-    public static double FEED_START_RPM = 40.0;
+    public static double FEED_STOP_DROP_RPM = 50.0;   // was 80: a couple still went short
+    public static double FEED_START_RPM = 15.0;       // was 40: wait until it is fully back up
 
     /**
      * Fixed flywheel speed for the "(simple shoot)" TeleOps (no distance table, no aiming).
