@@ -154,6 +154,8 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### How the turret works
 
+**Settled.** Once the turret is on target and the robot and the aim are still, it doesn't move again until it's more than 2° off (`SETTLED_DEG` in `subsystems/Turret.java`; before, any 1° made it re-aim). The team saw it re-aim by itself while sitting and shooting: a ball's kick or the flywheel shaking moves it about a degree. It still counts as on target (feeding allows 2°), and any robot movement makes it aim again right away. Laptop model with ball kicks and shaking: 49 → 20 re-aims in 10 s. Not tested on the robot yet.
+
 **Quiet servos.** The team heard the turret servos whine. Powers too small to move the turret (under 0.03, `QUIET_BELOW_POWER`) are now sent as 0, and after 0.3 s sitting still the servo signal is switched off so they go silent (`QUIET_PWM_OFF`); TeleOp shows "(quiet)". The first push turns it back on. If the turret gets knocked off target while quiet, set `QUIET_PWM_OFF = false` in `subsystems/Turret.java`. Not tested on the robot yet.
 
 - It **always tracks your alliance's HIVE** from anywhere on the field, using the odometry position. It aims at the mouth of the CELL on the robot's half of the field (see [Which CELL TeleOp aims at](#which-cell-teleop-aims-at)).

@@ -195,6 +195,9 @@ public class Turret {
     public static double DRIVE_FF_MIN_DISTANCE_IN = 24.0;
     public static double MAX_POWER = 1.0;
     public static double ON_TARGET_DEG = 2.0;
+    /** Once settled on target with everything still, it moves again only past this, degrees (see update). */
+    public static double SETTLED_DEG = 2.0;
+    private boolean settled = false;
     public static double TRIM_STEP_DEG = 5.0;       // driver's D-pad: big steps
     public static double FINE_TRIM_STEP_DEG = 1.0;  // operator's bumpers: small steps
 
@@ -414,59 +417,77 @@ public class Turret {
         }
         power = Range.clip(power, -MAX_POWER, MAX_POWER);
 
-        // Unstick: standing still off target, so push a little harder each loop until it moves
+        // Settled: the robot and the aim are still and the turret got within HOLD_DEG. Then it
+        // doesn't move again until it's more than SETTLED_DEG off. The team saw it re-aim by itself
+        // while sitting and shooting: a ball's kick or the flywheel's shaking moves the reading a
+        // degree or so, and the old 1 degree dead zone answered every time. It still tracks: any
+        // robot movement or a real knock past SETTLED_DEG and it aims again straight away.
+        boolean still = Math.abs(Math.toDegrees(robotOmega)) < STANDING_DEG_PER_SEC
+                && Math.abs(aimRateDegPerSec) < STANDING_DEG_PER_SEC
+                && Math.abs(velocity) < STANDING_DEG_PER_SEC;
+        if (!still || !reachable || Math.abs(targetAngle - current) > SETTLED_DEG) settled = false;
+        else if (Math.abs(targetAngle - current) <= HOLD_DEG) settled = true;
         double err = targetAngle - current;
-        if (Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC
-                && (power == 0.0 || Math.signum(power) == Math.signum(err))) {
-            double step = Math.min(dt, 0.05);   // a long gap (after a pause) doesn't count as stuck
-            stuckSec += step;
-            if (stuckSec > UNSTICK_AFTER_SEC) unstick = Math.min(UNSTICK_MAX, unstick + UNSTICK_RATE * step);
-        } else {
+        if (settled) {
+            power = 0.0;
             stuckSec = 0.0;
             unstick = 0.0;
-        }
-        if (unstick > 0.0) {
-            power = Math.copySign(Math.min(MAX_POWER, Math.abs(power) + unstick), err);
-            if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
-        }
-
-        // Nudge: a few degrees off and nearly still. The servos can't turn slowly (once they break
-        // free they jump to over 100 deg/s), so a steady push here overshoots and it wobbles.
-        // Instead: one short push, let go, wait for it to stop, look again.
-        boolean nudgeZone = NUDGE_DEG > 0.0 && Math.abs(err) < NUDGE_DEG
-                && Math.abs(Math.toDegrees(robotOmega)) < STANDING_DEG_PER_SEC
-                && Math.abs(aimRateDegPerSec) < STANDING_DEG_PER_SEC;
-        boolean nudgeable = nudgeZone && Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC;
-        if (t < nudgeUntilSec && Math.signum(err) != nudgeDir) {
-            nudgeUntilSec = t;   // already past the aim: stop pushing
-        }
-        if (t < nudgeUntilSec) {
-            power = nudgePower();
-        } else if (t < nudgeWaitUntilSec && Math.abs(err) < NUDGE_DEG) {
-            power = 0.0;
-        } else if (nudgeable) {
-            // Learn from the last nudge: didn't move = push longer and harder; went past = shorter.
-            if (nudgeDir != 0.0 && t - nudgeWaitUntilSec < 0.5) {
-                double moved = Math.abs(current - nudgeStartAngle);
-                if (moved < Math.max(NUDGE_MOVED_DEG, 0.4 * nudgeStartErr)) {
-                    nudgeOnSec = Math.min(NUDGE_ON_MAX_SEC, nudgeOnSec * 1.5);
-                    nudgeBoost = Math.min(UNSTICK_MAX, nudgeBoost + NUDGE_BOOST_STEP);
-                } else if (Math.signum(err) != nudgeDir && Math.abs(err) > HOLD_DEG) {
-                    nudgeOnSec = Math.max(NUDGE_ON_MIN_SEC, nudgeOnSec * 0.5);
-                    nudgeBoost *= 0.5;
-                }
+            nudgeUntilSec = Math.min(nudgeUntilSec, t);
+        } else {
+            // Unstick: standing still off target, so push a little harder each loop until it moves
+                if (Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC
+                    && (power == 0.0 || Math.signum(power) == Math.signum(err))) {
+                double step = Math.min(dt, 0.05);   // a long gap (after a pause) doesn't count as stuck
+                stuckSec += step;
+                if (stuckSec > UNSTICK_AFTER_SEC) unstick = Math.min(UNSTICK_MAX, unstick + UNSTICK_RATE * step);
+            } else {
+                stuckSec = 0.0;
+                unstick = 0.0;
             }
-            nudgeDir = Math.signum(err);
-            nudgeStartAngle = current;
-            nudgeStartErr = Math.abs(err);
-            nudgeUntilSec = t + nudgeOnSec;
-            nudgeWaitUntilSec = nudgeUntilSec + NUDGE_WAIT_SEC;
-            power = nudgePower();
-            nudges++;
-        } else if (nudgeZone && (Math.abs(velocity) >= STANDING_DEG_PER_SEC || Math.abs(err) <= HOLD_DEG)) {
-            power = 0.0;   // still sliding from the last push (or close enough): let it stop first
+            if (unstick > 0.0) {
+                power = Math.copySign(Math.min(MAX_POWER, Math.abs(power) + unstick), err);
+                if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
+            }
+
+            // Nudge: a few degrees off and nearly still. The servos can't turn slowly (once they break
+            // free they jump to over 100 deg/s), so a steady push here overshoots and it wobbles.
+            // Instead: one short push, let go, wait for it to stop, look again.
+            boolean nudgeZone = NUDGE_DEG > 0.0 && Math.abs(err) < NUDGE_DEG
+                    && Math.abs(Math.toDegrees(robotOmega)) < STANDING_DEG_PER_SEC
+                    && Math.abs(aimRateDegPerSec) < STANDING_DEG_PER_SEC;
+            boolean nudgeable = nudgeZone && Math.abs(err) > HOLD_DEG && Math.abs(velocity) < STANDING_DEG_PER_SEC;
+            if (t < nudgeUntilSec && Math.signum(err) != nudgeDir) {
+                nudgeUntilSec = t;   // already past the aim: stop pushing
+            }
+            if (t < nudgeUntilSec) {
+                power = nudgePower();
+            } else if (t < nudgeWaitUntilSec && Math.abs(err) < NUDGE_DEG) {
+                power = 0.0;
+            } else if (nudgeable) {
+                // Learn from the last nudge: didn't move = push longer and harder; went past = shorter.
+                if (nudgeDir != 0.0 && t - nudgeWaitUntilSec < 0.5) {
+                    double moved = Math.abs(current - nudgeStartAngle);
+                    if (moved < Math.max(NUDGE_MOVED_DEG, 0.4 * nudgeStartErr)) {
+                        nudgeOnSec = Math.min(NUDGE_ON_MAX_SEC, nudgeOnSec * 1.5);
+                        nudgeBoost = Math.min(UNSTICK_MAX, nudgeBoost + NUDGE_BOOST_STEP);
+                    } else if (Math.signum(err) != nudgeDir && Math.abs(err) > HOLD_DEG) {
+                        nudgeOnSec = Math.max(NUDGE_ON_MIN_SEC, nudgeOnSec * 0.5);
+                        nudgeBoost *= 0.5;
+                    }
+                }
+                nudgeDir = Math.signum(err);
+                nudgeStartAngle = current;
+                nudgeStartErr = Math.abs(err);
+                nudgeUntilSec = t + nudgeOnSec;
+                nudgeWaitUntilSec = nudgeUntilSec + NUDGE_WAIT_SEC;
+                power = nudgePower();
+                nudges++;
+            } else if (nudgeZone && (Math.abs(velocity) >= STANDING_DEG_PER_SEC || Math.abs(err) <= HOLD_DEG)) {
+                power = 0.0;   // still sliding from the last push (or close enough): let it stop first
+            }
+            if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
+
         }
-        if ((power > 0 && current >= maxAngle()) || (power < 0 && current <= minAngle())) power = 0.0;
 
         // Rest: pushing but not moving for too long = stalled. Turn off for a moment, then try again.
         if (t < restUntilSec && power != 0.0 && Math.signum(power) != restDir) {
