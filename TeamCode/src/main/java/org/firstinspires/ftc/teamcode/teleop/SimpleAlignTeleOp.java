@@ -95,6 +95,7 @@ public abstract class SimpleAlignTeleOp extends OpMode {
     private int yPresses = 0;                   // how many Y presses the code has seen (for checking the controller)
     private boolean blockerOpen = false;
     private boolean feeding = false;
+    private boolean feedPaused = false;   // a ball just went: wait for the wheel (one ball at a time)
     /** The gate opens first. The intake / transfer starts feeding only this long after (seconds). */
     public static double GATE_OPEN_DELAY_SEC = 0.3;
     private boolean wasFeeding = false;
@@ -191,8 +192,13 @@ public abstract class SimpleAlignTeleOp extends OpMode {
         wasFeeding = feeding;
 
         // Intake: hold the right trigger (or feeding a shot). Left trigger: outtake
+        // One ball at a time: a ball slows the wheel, so pause the intake until it's back up to speed
+        // (Flywheel.FEED_STOP_DROP_RPM / FEED_START_RPM). The team saw balls 2 to 4 fall short.
+        if (!feeding) feedPaused = false;
+        else if (feedPaused && flywheel.feedStart()) feedPaused = false;
+        else if (!feedPaused && flywheel.feedStop()) feedPaused = true;
         if (feeding) {
-            if (sinceFeedStart.seconds() >= GATE_OPEN_DELAY_SEC) intake.feed();
+            if (sinceFeedStart.seconds() >= GATE_OPEN_DELAY_SEC && !feedPaused) intake.feed();
             else intake.stop();   // gate still opening: don't push balls into it yet
         }
         else if (gamepad1.right_trigger > TRIGGER_PRESSED) intake.intake();

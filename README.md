@@ -154,6 +154,8 @@ For driving and shooting before the turret encoder is on the robot. There are fo
 
 ### How the turret works
 
+**Quiet servos.** The team heard the turret servos whine. Powers too small to move the turret (under 0.03, `QUIET_BELOW_POWER`) are now sent as 0, and after 0.3 s sitting still the servo signal is switched off so they go silent (`QUIET_PWM_OFF`); TeleOp shows "(quiet)". The first push turns it back on. If the turret gets knocked off target while quiet, set `QUIET_PWM_OFF = false` in `subsystems/Turret.java`. Not tested on the robot yet.
+
 - It **always tracks your alliance's HIVE** from anywhere on the field, using the odometry position. It aims at the mouth of the CELL on the robot's half of the field (see [Which CELL TeleOp aims at](#which-cell-teleop-aims-at)).
 - **How it aims** (`subsystems/Turret.java`): the turret reads its encoder every loop (about 49 ticks per turret degree). The servos are far from even: the turret only starts moving at about 0.06 power and already turns about 250°/s at 0.15. So the turret does not ask for a power, it asks for a **speed**:
   - **Slide** (`STOP_LAG_SEC`, `STOP_DECEL`): how far it would still slide if it stopped pushing now. The faster it turns, the further.
@@ -205,6 +207,8 @@ To measure, in the Distance Table Tuner:
 5. Copy the `ANGLE_DEG` and `AIM_DEG` lines into `AngleTable.java`. Like the distance table, they're lost when the robot is powered off.
 
 ### How the flywheel holds its speed
+
+**One ball at a time.** The team saw the first ball go in and the next three fall short: the balls went in back to back while the wheel was still slow from the ball before. Now, in every TeleOp and auto, the intake stops as soon as the wheel drops `FEED_STOP_DROP_RPM` (80 rpm) under its speed, and starts again once it's back within `FEED_START_RPM` (40 rpm), both in `subsystems/Flywheel.java`. The blocker stays open in between. If balls still fall short, lower `FEED_STOP_DROP_RPM` (try 50). If it waits too long between balls, raise it. Not tested on the robot yet. (The One File TeleOps don't have this.)
 
 **In use now: bang-bang at one fixed speed** (`CONTROL = BANG_BANG` in `subsystems/Flywheel.java`). From Start to the end of the match, in every TeleOp and auto, the wheel holds **1000 ticks per second** (the same as Simple TeleOp; it was 1400; 1025 was tried and the team went back to 1000) (`FIXED_TICKS_PER_SEC`, the units `motor.getVelocity()` uses; with 28 ticks per turn that is about **2140 rpm**). The rule is as simple as it gets:
 

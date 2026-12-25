@@ -6,6 +6,8 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.ServoController;
+import com.qualcomm.robotcore.hardware.ServoControllerEx;
 import com.qualcomm.robotcore.util.Range;
 
 import java.io.ByteArrayOutputStream;
@@ -948,7 +950,9 @@ public class Turret {
         if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
         lastLoopSec = now();   // so the next update() doesn't see one very long loop
         lastAngle = now;       // ... or a jump in angle (its speed would be wrong for one loop)
+        testing = true;   // the tuners measure tiny powers too: no quiet floor
         setPower(Range.clip(power, -1.0, 1.0));
+        testing = false;
     }
 
     /**
@@ -960,6 +964,9 @@ public class Turret {
         if ((power > 0 && now >= maxAngle()) || (power < 0 && now <= minAngle())) power = 0.0;
         lastLoopSec = now();
         lastAngle = now;
+        if (pwmOff) { setPwm(true); pwmOff = false; }   // signal back on (see QUIET_PWM_OFF)
+        zeroSinceSec = Double.NaN;
+        lastPower = Double.NaN;
         for (int i = 0; i < servos.length; i++) {
             servos[i].setPower(i == index ? Range.clip(power, -1.0, 1.0) : 0.0);
         }
@@ -969,7 +976,54 @@ public class Turret {
     /** The last power sent to the servos, for telemetry (NaN before the first one). */
     public double lastPowerSent() { return lastPower; }
 
+    /**
+     * QUIET: the team heard the turret servos whine (stalling). Two causes, both fixed here:
+     * 1. Tiny powers (under QUIET_BELOW_POWER) can't turn the turret (it needs START_POWER, about
+     *    0.06) but still make the servos hum against the gears. They're sent as 0 instead.
+     * 2. Even at 0, CR servos often hum when their centre isn't exactly 0. After QUIET_AFTER_SEC
+     *    at 0, the servo signal is turned off (QUIET_PWM_OFF) so they go completely quiet. The
+     *    signal comes back on the first push. Set QUIET_PWM_OFF = false if the turret gets knocked
+     *    off target while it's quiet (the servos hold a little stiffer with the signal on).
+     * Not run on the robot.
+     */
+    public static double QUIET_BELOW_POWER = 0.03;
+    public static boolean QUIET_PWM_OFF = true;
+    public static double QUIET_AFTER_SEC = 0.3;
+    private double zeroSinceSec = Double.NaN;
+    private boolean pwmOff = false;
+    private boolean testing = false;
+
+    private void setPwm(boolean on) {
+        for (CRServo servo : servos) {
+            if (servo == null) continue;
+            ServoController c = servo.getController();
+            if (c instanceof ServoControllerEx) {
+                if (on) ((ServoControllerEx) c).setServoPwmEnable(servo.getPortNumber());
+                else ((ServoControllerEx) c).setServoPwmDisable(servo.getPortNumber());
+            }
+        }
+    }
+
+    /** True while the servos' signal is off to keep them quiet (telemetry). */
+    public boolean quiet() { return pwmOff; }
+
     private void setPower(double power) {
+        if (!testing && Math.abs(power) < QUIET_BELOW_POWER) power = 0.0;   // too small to move it: just hums
+        if (power == 0.0) {
+            double t = now();
+            if (Double.isNaN(zeroSinceSec)) zeroSinceSec = t;
+            if (QUIET_PWM_OFF && !pwmOff && t - zeroSinceSec >= QUIET_AFTER_SEC) {
+                setPwm(false);
+                pwmOff = true;
+            }
+        } else {
+            zeroSinceSec = Double.NaN;
+            if (pwmOff) {
+                setPwm(true);
+                pwmOff = false;
+                lastPower = Double.NaN;   // send the power again with the signal back on
+            }
+        }
         if (Math.abs(power - lastPower) < 0.005) return;   // skip tiny changes, saves loop time
         for (CRServo servo : servos) servo.setPower(power);
         lastPower = power;

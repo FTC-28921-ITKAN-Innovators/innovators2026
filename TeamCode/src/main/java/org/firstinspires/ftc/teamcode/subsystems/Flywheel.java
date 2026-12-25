@@ -92,6 +92,17 @@ public class Flywheel {
     public static double WINDOW_MARGIN_RPM = 20.0;
 
     /**
+     * ONE BALL AT A TIME (bang-bang). The team saw the 1st ball go in and the next three fall short:
+     * the balls went in back to back while the wheel was still slow from the one before. Now feeding
+     * stops as soon as the wheel is FEED_STOP_DROP_RPM under its speed (a ball just went through),
+     * and starts again only once it is back within FEED_START_RPM. A ball slows this heavy wheel by
+     * very roughly 100+ rpm (estimate, not measured). Both use a quick speed read (the middle of the
+     * last 3 reads), because the spike filter sees a drop about 6 loops late.
+     */
+    public static double FEED_STOP_DROP_RPM = 80.0;
+    public static double FEED_START_RPM = 40.0;
+
+    /**
      * Fixed flywheel speed for the "(simple shoot)" TeleOps (no distance table, no aiming).
      * About the middle of the shot table's range (2568 to 3544 rpm over 33 to 110 in).
      * The D-pad up / down adjustment is still added on top.
@@ -214,8 +225,42 @@ public class Flywheel {
         return Double.isNaN(bangTarget) ? FIXED_TICKS_PER_SEC : bangTarget;
     }
 
+    private final double[] quick = new double[3];
+    private int quickCount = 0, quickNext = 0;
+    private double quickTps = 0.0;
+
+    /** Quick speed for feeding: the middle of the last 3 reads (one spike can't fool it). */
+    private void updateQuick(double rawTps) {
+        double max = MAX_MOTOR_RPM * TICKS_PER_REV / 60.0 / GEAR_RATIO;
+        if (Double.isNaN(rawTps) || Math.abs(rawTps) > max * 1.15) return;   // impossible: skip it
+        quick[quickNext] = rawTps;
+        quickNext = (quickNext + 1) % 3;
+        if (quickCount < 3) quickCount++;
+        if (quickCount < 3) { quickTps = rawTps; return; }
+        double a = quick[0], b = quick[1], c = quick[2];
+        quickTps = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+    }
+
+    /** Quick flywheel speed (rpm) used to time the feeding: see FEED_STOP_DROP_RPM. */
+    public double quickRpm() { return quickTps * 60.0 / TICKS_PER_REV * GEAR_RATIO; }
+
+    /** Bang-bang: the wheel is back up to speed, so the next ball can go. */
+    public boolean feedStart() {
+        return enabled && !encoderFault && targetRpm > 0
+                && quickRpm() >= targetRpm - FEED_START_RPM
+                && quickRpm() <= targetRpm + 2 * READY_TOLERANCE_RPM;
+    }
+
+    /** Bang-bang: a ball just slowed the wheel (or it's way off): stop pushing balls in. */
+    public boolean feedStop() {
+        return !enabled || encoderFault || !(targetRpm > 0)
+                || quickRpm() < targetRpm - FEED_STOP_DROP_RPM
+                || quickRpm() > targetRpm + 2 * READY_TOLERANCE_RPM;
+    }
+
     private void run(double wantedRpm) {
         double rawTps = motor.getVelocity();   // once per loop: the filter counts loops
+        updateQuick(rawTps);
         filteredTps = FILTER_ENCODER
                 ? velocityFilter.update(rawTps, MAX_MOTOR_RPM * TICKS_PER_REV / 60.0 / GEAR_RATIO)
                 : rawTps;
@@ -433,6 +478,7 @@ public class Flywheel {
         lastCommandedTps = Double.NaN;
         hybrid.reset();
         velocityFilter.reset();
+        quickCount = 0; quickNext = 0; quickTps = 0.0;
         encoderFault = false;
         enabled = true;
     }
@@ -484,7 +530,10 @@ public class Flywheel {
      * it is there to correct the model, so the band follows it.
      */
     public boolean inWindow(double minRpm, double maxRpm) {
-        if (CONTROL == Control.BANG_BANG) return atSpeed();   // one fixed speed, not the shot's band
+        if (CONTROL == Control.BANG_BANG) {   // one fixed speed, not the shot's band
+            if (encoderFault && openLoopOnFault) return atSpeed();   // no encoder: by time
+            return feedStart();
+        }
         if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return false;
         double rpm = currentRpm();
         return rpm >= minRpm + rpmOffset + WINDOW_MARGIN_RPM && rpm <= maxRpm + rpmOffset - WINDOW_MARGIN_RPM;
@@ -496,9 +545,8 @@ public class Flywheel {
      */
     public boolean outsideWindow(double minRpm, double maxRpm) {
         if (CONTROL == Control.BANG_BANG) {
-            // Feeding stops only once it is twice the tolerance away, so it doesn't flicker
-            return !enabled || encoderFault
-                    || Math.abs(currentRpm() - targetRpm) > 2 * READY_TOLERANCE_RPM;
+            if (encoderFault && openLoopOnFault) return !atSpeed();   // no encoder: by time
+            return feedStop();   // one ball at a time: see FEED_STOP_DROP_RPM
         }
         if (!enabled || encoderFault || Double.isNaN(minRpm) || Double.isNaN(maxRpm)) return true;
         double rpm = currentRpm();

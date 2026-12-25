@@ -478,12 +478,9 @@ public abstract class BaseTeleOp extends OpMode {
         // Hold fire: no possible shot, or the wheel left the scoring band
         boolean hold = !shot.valid || flywheel.outsideWindow(shot.minRpm, shot.maxRpm);
         if (simpleShoot()) {
-            // Only the wheel speed matters: start feeding once it is at the fixed speed, keep
-            // going until it drops twice that far away (a ball slows it for a moment)
-            ready = flywheel.atSpeed();
-            hold = !flywheel.enabled() || flywheel.encoderFault()
-                    || Math.abs(flywheel.currentRpm() - flywheel.targetRpm())
-                            > 2 * Flywheel.READY_TOLERANCE_RPM;
+            // Only the wheel speed matters, one ball at a time (Flywheel.FEED_STOP_DROP_RPM)
+            ready = flywheel.inWindow(Double.NaN, Double.NaN);
+            hold = flywheel.outsideWindow(Double.NaN, Double.NaN);
         }
         // Start feeding once ready; keep feeding until the speed actually leaves the band
         feeding = shooting && (ready || (feeding && !hold && (simpleShoot() || aimed())));
@@ -499,7 +496,9 @@ public abstract class BaseTeleOp extends OpMode {
                 // too close): stop feeding right away, then close the blocker once any ball in
                 // the gap has cleared. It opens again as soon as the shot is good.
                 intake.stop();
-                if (blocker.isOpen() && sinceHeld.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
+                // A short wait for the wheel between balls keeps the blocker open (one ball at a time)
+                boolean speedDipOnly = shot.valid || simpleShoot();
+                if (blocker.isOpen() && !speedDipOnly && sinceHeld.seconds() >= BLOCKER_CLOSE_DELAY_SEC) {
                     blocker.close();
                 }
             } else {
@@ -598,8 +597,9 @@ public abstract class BaseTeleOp extends OpMode {
         } else {
             telemetry.addData("Turret", "angle %.1f / target %.1f  trim %.0f  shot angle %+.0f° (table %+.1f°)%s",
                     turret.angle(), turret.targetAngle(), turret.trim(), shotAngleDeg, turret.angleAim(),
-                    turret.onTarget() ? "  ON TARGET"
-                            : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""));
+                    (turret.onTarget() ? "  ON TARGET"
+                            : (!turret.goalInRange() ? "  GOAL OUT OF RANGE" : ""))
+                            + (turret.quiet() ? "  (quiet)" : ""));
         }
         telemetry.addData("Aiming at", "%s HIVE, %s cell (the half the robot is in)",
                 OpModeStorage.alliance,
