@@ -106,7 +106,7 @@ public class Flywheel {
      * one burst from one spot, some balls went over and some under, so every ball should leave at
      * the same speed.
      */
-    public static double FEED_MAX_OVER_RPM = 40.0;
+    public static double FEED_MAX_OVER_RPM = 20.0;   // was 40: robot showed 2229 vs 2143 rpm in one burst
     /**
      * Bang-bang switches on the quick speed (middle of the last 3 reads) instead of the slow spike
      * filter (2nd highest of 7, which sees a ball's drop about 6 loops late and reads high). The
@@ -246,19 +246,22 @@ public class Flywheel {
     // the balls leave at the same speed (newest first, rpm).
     private final double[] shotRpms = new double[4];
     private int shotCount = 0;
-    private double shotPeak = 0.0;
     private boolean shotArmed = false;
+    private final double[] recent = new double[5];   // last 5 quick speeds: the release is just before the drop shows
+    private int recentNext = 0;
 
     private void logShots() {
         double q = quickRpm();
+        recent[recentNext] = q;
+        recentNext = (recentNext + 1) % recent.length;
         if (!(targetRpm > 0)) { shotArmed = false; return; }
         if (q >= targetRpm - FEED_START_RPM) {
-            if (!shotArmed) shotPeak = q;
             shotArmed = true;
-            shotPeak = Math.max(shotPeak, q);
         } else if (shotArmed && q < targetRpm - FEED_STOP_DROP_RPM) {
+            double release = 0.0;
+            for (double r : recent) release = Math.max(release, r);
             System.arraycopy(shotRpms, 0, shotRpms, 1, shotRpms.length - 1);
-            shotRpms[0] = shotPeak;
+            shotRpms[0] = release;
             shotCount++;
             shotArmed = false;
         }
